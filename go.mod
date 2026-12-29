@@ -1,4 +1,4 @@
-module github.com/supergud/discord-cortex
+module github.com/supergud/jarvis-flow
 
 go 1.27.5
 

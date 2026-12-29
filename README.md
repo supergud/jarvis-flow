@@ -1,4 +1,8 @@
-# Discord Cortex
+# JARVIS Flow ｜ 賈維斯 AI 工作流
+
+> One Discord. Multiple AI Agents. One Workflow.
+
+Discord Bot 顯示名稱建議使用 **Jarvis**。
 
 在 Discord 討論串開啟任務，讓 Codex 與 Claude Code 依序修改同一條本地 Git 分支。程式使用 Laravel Go 的 process runner 啟動 Git、兩個 CLI 和專案測試，使用 DiscordGo 連線 Discord Gateway。
 
@@ -18,6 +22,6 @@
 
 ## 驗證
 
-第一輪開始後，可在原串輸入 `/note text:請特別檢查重複提醒`。第二位代理接手前會讀取所有已接受的補充。跨任務通用的專案規則請提交至目標 repo 根目錄的 `CORTEX.md`；兩位代理均讀取任務起點的同一版本。這套設計參考了[一介資男介紹的專案綁定、討論串隔離與記憶分層](https://www.mxp.tw/13486/)。
+第一輪開始後，可在原串輸入 `/note text:請特別檢查重複提醒`。第二位代理接手前會讀取所有已接受的補充。跨任務通用的專案規則請提交至目標 repo 根目錄的 `JARVIS.md`（舊專案仍可使用 `CORTEX.md`，兩者並存時優先讀取 `JARVIS.md`）；兩位代理均讀取任務起點的同一版本。這套設計參考了[一介資男介紹的專案綁定、討論串隔離與記憶分層](https://www.mxp.tw/13486/)。
 
 執行 `go test ./...`。測試以臨時 Git repo 和模擬編輯器驗證兩種交棒順序、版本傳遞、累積差異、主工作目錄隔離與重複派工。

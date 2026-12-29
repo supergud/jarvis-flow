@@ -162,6 +162,6 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
-	fmt.Println("Discord Cortex 已連線")
+	fmt.Println("JARVIS Flow 已連線")
 	<-ctx.Done()
 }

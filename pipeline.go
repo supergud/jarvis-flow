@@ -59,13 +59,17 @@ func pipeline(ctx context.Context, c Config, thread, goal, first string, agent a
 	}
 	report := "分支 " + branch + "\n起點 " + base + "\n"
 	prior := base
-	rulesFile, e := git(ctx, dir, "ls-tree", "--name-only", base, "--", "CORTEX.md")
+	rulesFile, e := git(ctx, dir, "ls-tree", "--name-only", base, "--", "JARVIS.md", "CORTEX.md")
 	if e != nil {
 		return report, e
 	}
 	var rules string
+	rulesName := "CORTEX.md"
+	if strings.Contains(rulesFile, "JARVIS.md") {
+		rulesName = "JARVIS.md"
+	}
 	if strings.TrimSpace(rulesFile) != "" {
-		rules, e = git(ctx, dir, "show", base+":CORTEX.md")
+		rules, e = git(ctx, dir, "show", base+":"+rulesName)
 		if e != nil {
 			return report, e
 		}
@@ -83,7 +87,7 @@ func pipeline(ctx context.Context, c Config, thread, goal, first string, agent a
 		}
 		prompt := fmt.Sprintf("%s\nTask: %s\nBase: %s\nCurrent commit: %s\nEdit files in this worktree only. Leave commits and branch management to the bot.\n", role, goal, base, prior)
 		if rules != "" {
-			prompt += "\nProject instructions (CORTEX.md):\n" + rules
+			prompt += "\nProject instructions (" + rulesName + "):\n" + rules
 		}
 		if i == 1 {
 			b, err := os.ReadFile(filepath.Join(root, "notes.txt"))
