@@ -1,5 +1,4 @@
 config.json
 .env
 *.exe
-/discode-cortex
-
+/discord-cortex

@@ -61,7 +61,7 @@ func main() {
 	defer stop()
 	s.Identify.Intents = d.IntentsGuilds
 	s.AddHandler(func(s *d.Session, i *d.InteractionCreate) {
-		if i.Type != d.InteractionApplicationCommand || i.ApplicationCommandData().Name != "task" {
+		if i.Type != d.InteractionApplicationCommand || !slices.Contains([]string{"task", "note"}, i.ApplicationCommandData().Name) {
 			return
 		}
 		reply := func(msg string) {
@@ -82,6 +82,14 @@ func main() {
 		ch, err := s.Channel(i.ChannelID)
 		if err != nil || !ch.IsThread() || ch.ParentID != c.Channel {
 			reply("請在指定專案頻道的討論串內使用。")
+			return
+		}
+		if i.ApplicationCommandData().Name == "note" {
+			if err := addNote(filepath.Join(c.State, ch.ID), i.ApplicationCommandData().Options[0].StringValue()); err != nil {
+				reply(err.Error())
+				return
+			}
+			reply("已記下補充，第二位工具會在接手時讀取。")
 			return
 		}
 		goal, first := "", "codex"
@@ -150,6 +158,10 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
-	fmt.Println("DIScode Cortex 已連線")
+	_, e = s.ApplicationCommandCreate(s.State.User.ID, c.Guild, &d.ApplicationCommand{Name: "note", Description: "第一輪執行期間補充交接需求", Options: []*d.ApplicationCommandOption{{Type: d.ApplicationCommandOptionString, Name: "text", Description: "下一輪要處理的補充", Required: true}}})
+	if e != nil {
+		log.Fatal(e)
+	}
+	fmt.Println("Discord Cortex 已連線")
 	<-ctx.Done()
 }

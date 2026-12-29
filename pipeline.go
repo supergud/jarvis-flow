@@ -59,13 +59,41 @@ func pipeline(ctx context.Context, c Config, thread, goal, first string, agent a
 	}
 	report := "分支 " + branch + "\n起點 " + base + "\n"
 	prior := base
+	rulesFile, e := git(ctx, dir, "ls-tree", "--name-only", base, "--", "CORTEX.md")
+	if e != nil {
+		return report, e
+	}
+	var rules string
+	if strings.TrimSpace(rulesFile) != "" {
+		rules, e = git(ctx, dir, "show", base+":CORTEX.md")
+		if e != nil {
+			return report, e
+		}
+	}
+	acceptNotes(root, true)
+	defer acceptNotes(root, false)
 	for i, name := range order {
+		if i == 1 {
+			acceptNotes(root, false)
+		}
 		notify(fmt.Sprintf("%d/2　%s 正在處理分支 %s，起點 %.12s", i+1, name, branch, prior))
 		role := "Implement the task."
 		if i == 1 {
 			role = "Review the first implementation in the current tree and improve it as needed. Read changed files directly."
 		}
 		prompt := fmt.Sprintf("%s\nTask: %s\nBase: %s\nCurrent commit: %s\nEdit files in this worktree only. Leave commits and branch management to the bot.\n", role, goal, base, prior)
+		if rules != "" {
+			prompt += "\nProject instructions (CORTEX.md):\n" + rules
+		}
+		if i == 1 {
+			b, err := os.ReadFile(filepath.Join(root, "notes.txt"))
+			if err != nil && !os.IsNotExist(err) {
+				return report, err
+			}
+			if len(b) > 0 {
+				prompt += "\nAdditional task requirements:\n" + string(b)
+			}
+		}
 		if e = agent(ctx, dir, name, prompt); e != nil {
 			return report, fmt.Errorf("%s 中止：%w", name, e)
 		}

@@ -1,4 +1,4 @@
-module github.com/supergud/discode-cortex
+module github.com/supergud/discord-cortex
 
 go 1.27.5
 
