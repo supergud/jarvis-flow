@@ -1,0 +1,52 @@
+{
+  "Owner": "OWNER_USER_ID",
+  "State": "C:/JarvisData",
+  "Roots": [
+    "C:/Projects"
+  ],
+  "Projects": [
+    {
+      "Name": "website",
+      "Guild": "SERVER_ID",
+      "Channel": "PARENT_CHANNEL_ID",
+      "Repo": "C:/Projects/website",
+      "AgentImage": "jarvis-agents:local",
+      "TestImage": "node:22-bookworm-slim",
+      "Test": [
+        "node",
+        "--test"
+      ],
+      "Protected": [
+        "deploy/**",
+        "config/**",
+        "secrets/**",
+        "package.json",
+        "package-lock.json"
+      ],
+      "Roles": [
+        {
+          "ID": "ADMIN_ROLE_ID",
+          "Write": [
+            "resources/**",
+            "app/**",
+            "tests/**"
+          ],
+          "ManageMemory": true
+        },
+        {
+          "ID": "FRONTEND_ROLE_ID",
+          "Read": [
+            "routes/**"
+          ],
+          "Write": [
+            "resources/js/**",
+            "resources/css/**"
+          ]
+        },
+        {
+          "ID": "VIEWER_ROLE_ID"
+        }
+      ]
+    }
+  ]
+}

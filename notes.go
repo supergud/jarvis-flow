@@ -10,23 +10,23 @@ import (
 // Only active first stages accept notes. Persist each accepted note before acknowledging it.
 var notes = struct {
 	sync.Mutex
-	open map[string]bool
-}{open: make(map[string]bool)}
+	open map[string]string
+}{open: make(map[string]string)}
 
-func acceptNotes(root string, open bool) {
+func acceptNotes(root string, open bool, actor string) {
 	notes.Lock()
 	defer notes.Unlock()
 	if open {
-		notes.open[root] = true
+		notes.open[root] = actor
 	} else {
 		delete(notes.open, root)
 	}
 }
 
-func addNote(root, text string) error {
+func addNote(root, text, actor string) error {
 	notes.Lock()
 	defer notes.Unlock()
-	if !notes.open[root] {
+	if creator, ok := notes.open[root]; !ok || creator != actor || !safeEntry(text) {
 		return fmt.Errorf("目前沒有可補充需求的第一輪任務。")
 	}
 	f, e := os.OpenFile(filepath.Join(root, "notes.txt"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)

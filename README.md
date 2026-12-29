@@ -6,7 +6,43 @@ Discord Bot 顯示名稱建議使用 **Jarvis**。
 
 在 Discord 討論串開啟任務，讓 Codex 與 Claude Code 依序修改同一條本地 Git 分支。程式使用 Laravel Go 的 process runner 啟動 Git、兩個 CLI 和專案測試，使用 DiscordGo 連線 Discord Gateway。
 
-## 本機啟動
+## v0.2 團隊權限
+
+多人使用請以 [config.team.example.json](config.team.example.json) 建立本機 `config.json`。舊版 `config.example.json` 會進入本機信任模式，可操作整個工作樹及執行本機測試。切換時請保留原設定備份，逐個專案轉換，重啟 Bot。
+
+1. 安裝 Go、Git、Docker，啟動 Linux 容器引擎。使用 PowerShell 建立代理映像。
+
+   ```powershell
+   Get-Content Dockerfile.agents -Raw | docker build -t jarvis-agents:local -
+   ```
+
+2. 在本機設定環境變數 `DISCORD_TOKEN`、`CODEX_API_KEY` 和 `ANTHROPIC_API_KEY`。兩個代理各自只接收自己的 API 金鑰，使用 API 計費。映像內的程式可以讀取其環境變數，應使用專用、限額的金鑰。測試容器停用網路，不傳入金鑰。
+3. 填入 Owner 的 Discord 使用者 ID，將 State 設在所有 Git 專案之外。Roots 列出可綁定的本機目錄。Projects 每筆指定 Guild、父頻道 Channel、Git 根目錄 Repo、映像與測試參數。可在不同伺服器建立多筆綁定。變更設定後重新啟動。
+4. Roles 使用 Discord 角色 ID。多個角色符合時採用第一筆，Owner 也必須持有對應角色才能使用該頻道。Read 提供唯讀參考檔，Write 同時允許讀寫。未設定 Write 的角色無法派工。支援精確檔案、目錄加 `/**` 及全域 `**`，以斜線分隔。Protected 優先拒絕。請勿使用 @everyone。使用 Discord 頻道權限限制誰能下載結果附件。
+5. Test 是在 TestImage 內執行的參數陣列。範例適用於無外部依賴的 Node 測試。Laravel 等專案需自備含依賴的映像，在容器內將依賴複製到 /workspace，再執行測試。映像需能直接接收設定的命令。工作目錄掛載會遮住映像原有的 /workspace。
+6. 依下方 Discord 安裝步驟授權後執行 `go run .`。在討論串輸入 `/whoami` 查看自己的權限，再用 `/task` 派工。
+
+每輪 AI 只收到授權的追蹤檔副本及共用的專案規範。Bot 驗證所有差異後才寫回 Git 工作樹，提交前再次逐檔檢查。常見敏感路徑（例如 .env、.git、私鑰）及符號連結不會提供給代理。測試容器收到完整追蹤檔副本，排除內建敏感路徑，包含測試需要的 Protected 檔案。團隊模式回傳測試結論，完整測試 stdout 不會上傳。請使用可信任的儲存庫、映像及測試設定。代理可連網，路徑規則與憑證格式偵測都無法判斷所有機密內容。
+
+## v0.3 記憶與交接
+
+在指定頻道的任務討論串內使用指令。Bot 只在派工時擷取一次記憶，兩位代理共用同一份內容。規則由程式獨立檢查，記憶文字無法授予權限。
+
+| 指令 | 用途 |
+| --- | --- |
+| `/memory action:add scope:project text:使用繁體中文` | 新增專案規則 |
+| `/memory action:list scope:project` | 查看記憶及 ID |
+| `/memory action:remove scope:project text:3` | 移除 ID 3 |
+| `/memory action:history scope:project` | 列出已移除的記憶 |
+| `/memory action:restore scope:project text:3` | 還原 ID 3 |
+| `/flashmemory action:add text:只修改版面` | 個人於此串下次派工使用一次，可用 list 查看、clear 清除 |
+| `/note text:請補上手機版測試` | 任務發起人在第一輪期間補充交接需求 |
+
+global 由 Owner 管理，所有已授權伺服器共享。guild 由 Owner 管理，限同一伺服器。project 依伺服器、頻道及專案路徑區隔。thread 另依討論串區隔。後兩種由 Owner 或 ManageMemory 角色管理。授權角色可讀取當前範圍的記憶。每個範圍最多 30 筆有效記憶，每筆最多 300 字。暫存記憶每人每串最多 10 筆，隨程序結束清除。已送出的任務補充保留在任務目錄 notes.txt。
+
+State 下的 jarvis.sqlite 以明文儲存永久記憶、已移除的項目及 audit 操作紀錄。請限制主機帳戶的存取權限。團隊任務資料位於 State/伺服器ID/專案名/頻道ID/討論串ID。設計參考 [kiro-discord-bot](https://github.com/nczz/kiro-discord-bot) 的頻道記憶、暫存記憶及工作目錄限制。
+
+## v0.1 相容模式與 Discord 安裝
 
 1. 安裝 Go（版本見 go.mod）、Git、Codex CLI 與 Claude Code，並在執行 Bot 的作業系統帳戶登入兩個 CLI。Windows 需要 git.exe、codex.exe、claude.exe 在 PATH 內。
 2. 在 Discord Developer Portal 建立 Application 與 Bot，以 bot 和 applications.commands scopes 安裝到伺服器。讓 Bot 能查看專案頻道、在討論串傳送訊息及附加檔案，並確保它能進入目標討論串。
@@ -14,14 +50,18 @@ Discord Bot 顯示名稱建議使用 **Jarvis**。
 4. 在本機設定 DISCORD_TOKEN 環境變數。在本目錄執行 `go run .`，保持程式運作。請使用受信任的專案與角色，因為任務會在主機上修改檔案並執行專案測試。
 5. 在專案頻道開一個討論串，輸入 `/task goal:新增提醒並補上測試 first:Codex`。選 Claude Code 即可反轉順序。在串內發出的普通訊息不會更新執行中的需求。
 
-## 交棒與結果
+## 本機模式的交棒與結果
 
 每串限一個任務。Bot 從 Repo 當前 HEAD 建立 discord/<討論串ID> 分支，每輪將檔案變更提交，再把起點和最新 commit 交給下一位。合併前可自行檢查兩次提交。Bot 會在原串回報 commit、測試結論，並附累積 changes.patch 和 tests.txt。單一附件超過 4 MiB 時，請從 State/<討論串ID> 取回原檔。
 
 中斷時保留 worktree、分支與已完成的提交，主機日誌記錄錯誤。重新啟動不會自動重跑編輯。可在 State/<討論串ID>/tree 用 git status 與 git log 檢查現場，再以新的討論串開獨立任務。每次 CLI 和測試的時間上限為 30 分鐘。
 
-## 驗證
+## 專案規範
 
 第一輪開始後，可在原串輸入 `/note text:請特別檢查重複提醒`。第二位代理接手前會讀取所有已接受的補充。跨任務通用的專案規則請提交至目標 repo 根目錄的 `JARVIS.md`（舊專案仍可使用 `CORTEX.md`，兩者並存時優先讀取 `JARVIS.md`）；兩位代理均讀取任務起點的同一版本。這套設計參考了[一介資男介紹的專案綁定、討論串隔離與記憶分層](https://www.mxp.tw/13486/)。
 
+## 驗證
+
 執行 `go test ./...`。測試以臨時 Git repo 和模擬編輯器驗證兩種交棒順序、版本傳遞、累積差異、主工作目錄隔離與重複派工。
+
+PowerShell 設定 `$env:JARVIS_DOCKER_TEST="1"` 後執行 `go test -count=1 -v ./...`，可用 alpine:3.21 實測容器隔離、兩輪交棒與提交前拒絕越權變更。

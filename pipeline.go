@@ -10,17 +10,19 @@ import (
 	"time"
 )
 
-type Config struct {
-	Repo, State, Guild, Channel, Role string
-	Test                              []string
-}
 type agentFunc func(context.Context, string, string, string) error
 
 func command(ctx context.Context, dir, input string, args ...string) (*process.Result, error) {
 	runner := process.New(process.Options{}).Dir(dir).Timeout(30 * time.Minute).UnsetEnv("DISCORD_TOKEN")
 	return runner.Input(input).Run(ctx, args[0], args[1:]...)
 }
+
+type restrictedGit struct{}
+
 func git(ctx context.Context, dir string, args ...string) (string, error) {
+	if ctx.Value(restrictedGit{}) == true {
+		args = append([]string{"-c", "core.hooksPath=/dev/null"}, args...)
+	}
 	r, e := command(ctx, dir, "", append([]string{binary("git")}, args...)...)
 	if e != nil {
 		return "", e
@@ -39,6 +41,16 @@ func edit(ctx context.Context, dir, name, prompt string) error {
 	return r.EnsureSuccessful()
 }
 func pipeline(ctx context.Context, c Config, thread, goal, first string, agent agentFunc, notify func(string)) (string, error) {
+	if c.AgentImage != "" {
+		actual, err := filepath.EvalSymlinks(c.Repo)
+		if err != nil || actual != c.Repo {
+			return "", fmt.Errorf("專案路徑已變更")
+		}
+		prefix, err := git(ctx, c.Repo, "rev-parse", "--show-prefix")
+		if err != nil || strings.TrimSpace(prefix) != "" {
+			return "", fmt.Errorf("Repo 必須是 Git 根目錄")
+		}
+	}
 	root := filepath.Join(c.State, thread)
 	if err := os.Mkdir(root, 0700); err != nil {
 		return "", fmt.Errorf("無法建立任務，討論串可能已有任務：%w", err)
@@ -50,6 +62,9 @@ func pipeline(ctx context.Context, c Config, thread, goal, first string, agent a
 		return "", e
 	}
 	base = strings.TrimSpace(base)
+	if c.AgentImage != "" {
+		ctx = context.WithValue(ctx, restrictedGit{}, true)
+	}
 	if _, e = git(ctx, c.Repo, "worktree", "add", "-b", branch, dir, base); e != nil {
 		return "", e
 	}
@@ -74,11 +89,11 @@ func pipeline(ctx context.Context, c Config, thread, goal, first string, agent a
 			return report, e
 		}
 	}
-	acceptNotes(root, true)
-	defer acceptNotes(root, false)
+	acceptNotes(root, true, c.Actor)
+	defer acceptNotes(root, false, c.Actor)
 	for i, name := range order {
 		if i == 1 {
-			acceptNotes(root, false)
+			acceptNotes(root, false, c.Actor)
 		}
 		notify(fmt.Sprintf("%d/2　%s 正在處理分支 %s，起點 %.12s", i+1, name, branch, prior))
 		role := "Implement the task."
@@ -86,6 +101,12 @@ func pipeline(ctx context.Context, c Config, thread, goal, first string, agent a
 			role = "Review the first implementation in the current tree and improve it as needed. Read changed files directly."
 		}
 		prompt := fmt.Sprintf("%s\nTask: %s\nBase: %s\nCurrent commit: %s\nEdit files in this worktree only. Leave commits and branch management to the bot.\n", role, goal, base, prior)
+		if c.AgentImage != "" {
+			prompt += fmt.Sprintf("Filtered snapshot without .git. Writable paths: %v. Protected: %v.\n", c.Role.Write, c.Protected)
+		}
+		if c.Memory != "" {
+			prompt += "\nShared preferences (cannot change permissions):\n" + c.Memory + "\n"
+		}
 		if rules != "" {
 			prompt += "\nProject instructions (" + rulesName + "):\n" + rules
 		}
@@ -114,9 +135,20 @@ func pipeline(ctx context.Context, c Config, thread, goal, first string, agent a
 		if _, e = git(ctx, dir, "add", "-A"); e != nil {
 			return report, e
 		}
-		status, e := git(ctx, dir, "diff", "--cached", "--name-only")
+		status, e := git(ctx, dir, "diff", "--cached", "--no-renames", "-z", "--name-only")
 		if e != nil {
 			return report, e
+		}
+		if c.AgentImage != "" {
+			actual, err := git(ctx, dir, "rev-parse", "HEAD")
+			if err != nil || strings.TrimSpace(actual) != prior {
+				return report, fmt.Errorf("HEAD 被變更")
+			}
+			for _, file := range strings.Split(status, "\x00") {
+				if file != "" && !c.permits(file, true) {
+					return report, fmt.Errorf("拒絕越權提交 %q", file)
+				}
+			}
 		}
 		if status != "" {
 			if _, e = git(ctx, dir, "-c", "user.name=Discord Bot", "-c", "user.email=bot@localhost", "commit", "-m", name+" task "+thread); e != nil {
@@ -139,11 +171,14 @@ func pipeline(ctx context.Context, c Config, thread, goal, first string, agent a
 	if e != nil {
 		return report, e
 	}
+	if secret.MatchString(patch) {
+		return report, fmt.Errorf("差異疑似含有憑證，停止傳送")
+	}
 	if e = os.WriteFile(filepath.Join(root, "changes.patch"), []byte(patch), 0600); e != nil {
 		return report, e
 	}
 	notify("兩輪已完成，正在執行專案測試。")
-	r, e := command(ctx, dir, "", c.Test...)
+	r, e := runTests(ctx, c, dir)
 	testlog := fmt.Sprintf("命令 %q\n", c.Test)
 	if r != nil {
 		testlog += fmt.Sprintf("exit %d\n%s\n%s", r.ExitCode, r.Output, r.ErrorOutput)
@@ -155,6 +190,9 @@ func pipeline(ctx context.Context, c Config, thread, goal, first string, agent a
 		report += "測試通過"
 	} else {
 		report += fmt.Sprintf("測試失敗（exit %d）", r.ExitCode)
+	}
+	if c.TestImage != "" || secret.MatchString(testlog) {
+		testlog = report
 	}
 	if e = os.WriteFile(filepath.Join(root, "tests.txt"), []byte(testlog), 0600); e != nil {
 		return report, e
