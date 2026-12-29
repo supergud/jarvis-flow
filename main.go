@@ -2,8 +2,7 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -27,6 +26,17 @@ func binary(name string) string {
 var silent = &d.MessageAllowedMentions{Parse: []d.AllowedMentionType{}}
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "admin" {
+		result, err := adminCommand(os.Args[2], os.Stdin)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if err = json.NewEncoder(os.Stdout).Encode(result); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	data, e := os.ReadFile("config.json")
 	if e != nil {
 		log.Fatal(e)
@@ -97,7 +107,7 @@ func main() {
 			reply("無法記錄操作")
 			return
 		}
-		projectKey := fmt.Sprintf("project/%s/%s/%x", i.GuildID, ch.ParentID, sha256.Sum256([]byte(c.Repo)))
+		projectKey := projectKey(i.GuildID, ch.ParentID, c.Repo)
 		keys := []string{"global", "guild/" + i.GuildID, projectKey, projectKey + "/thread/" + ch.ID}
 		flash := ch.ID + "/" + user
 		if data.Name == "whoami" {

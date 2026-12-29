@@ -1,0 +1,54 @@
+# JARVIS Flow v0.4 管理後台
+
+以 VPS 作為主要工作環境。在同一台主機上部署 Go Bot 和 Laravel，Windows、Mac 透過 HTTPS 登入同一個後台。本機開發可另設獨立 config.json 和 State。專案路徑均指向 Bot 主機上的 Git 工作目錄。v0.4 管理已存在的本機 Git 專案，跨機器的程式碼同步仍由 Git 負責。
+
+## 安裝
+
+需要 Go（見上層 go.mod）、Git、Composer 2 和 PHP 8.4.1 以上，建議 PHP 8.5，啟用 SQLite、PDO SQLite、intl、mbstring、DOM、zip 等 Composer 所需擴充。PHP 需能使用 proc_open。先按[主專案說明](../README.md)在主機上建立有效的 config.json。團隊模式請填入真實的 Discord ID，並先建立 Git 專案及專用的 State 目錄。
+
+從 repo 根目錄執行以下 Linux 指令。首次安裝時建立 .env 和應用程式金鑰。
+
+```sh
+go build -o jarvis-flow .
+cd admin
+cp .env.example .env
+composer install --no-dev --prefer-dist
+php artisan key:generate --force
+touch database/database.sqlite
+php artisan migrate --force
+php artisan jarvis:admin you@example.com
+```
+
+管理員密碼由主機終端機隱藏輸入，至少 12 個字元。後台不開放公開註冊。每位後台管理員都有全域管理權，可變更團隊專案與記憶。只給可信任的系統管理者建立帳號。
+
+在 VPS 設定 APP_URL 為 HTTPS 網址、SESSION_SECURE_COOKIE=true、APP_DEBUG=false。網站根目錄指向 admin/public，將請求交給 public/index.php。只對管理者開放後台。設定 PHP-FPM 帳戶對 storage、bootstrap/cache、管理員資料庫與 Bot 的 State 目錄有必要的讀寫權限。建議將設定放在獨立私有目錄，用 JARVIS_CONFIG 指定 config.json 絕對路徑，並讓 Bot 在該目錄啟動。設定檔採鎖定及同目錄原子替換，需有目錄寫權限。讓兩個程序以同一服務帳戶讀取 0600 的設定檔，避免覆寫後失去存取權。Go 執行檔、PHP 程式與設定目錄分開放置，透過 JARVIS_BINARY 指定唯讀執行檔的絕對路徑。Discord Token、AI 金鑰和 Docker socket 僅供 Bot 執行服務使用。
+
+## Windows 本機開發
+
+以下用 PHP 8.5 和 PowerShell，從 repo 根目錄執行。既有環境保留 .env 和 APP_KEY。
+
+```powershell
+go build -o jarvis-flow.exe .
+Set-Location admin
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+composer install
+if (!(Select-String -Path .env -Pattern '^APP_KEY=.+')) { php artisan key:generate --force }
+if (!(Test-Path database/database.sqlite)) { New-Item database/database.sqlite -ItemType File }
+php artisan migrate --force
+php artisan jarvis:admin you@example.com
+php artisan serve --host=127.0.0.1 --port=8080
+```
+
+瀏覽 [本機管理後台](http://127.0.0.1:8080/admin)。預設會讀取 repo 根目錄的 config.json 和 jarvis-flow 執行檔，Windows 自動加上 .exe。
+
+## 日常操作
+
+- **工作區總覽** 顯示檔案中設定的伺服器、頻道與身分組數量，以及最近的操作。數字反映已儲存的設定，Discord 連線狀態請查看 Bot 日誌。
+- **專案與權限** 可新增、移除或編輯頻道綁定，依序設定角色。路徑支援單一檔案、目錄加 /**、全域 **。輸入測試命令與路徑後按 Enter 分項確認。Owner、State 和 Roots 由主機設定，團隊模式下無法從瀏覽器擴張這些邊界。保留至少一個綁定。儲存後重啟 Bot。多人同時編輯時，版本過期者必須重新整理。
+- **從 v0.1 轉換** 後台會要求填入 Owner、映像、容器測試參數及角色權限。儲存時將原始檔備份至 config.json.legacy-雜湊值，舊 Repo 為初始 Roots。變更既有專案的伺服器、頻道或路徑會切換到相應的記憶範圍。
+- **記憶管理** 可新增全域、伺服器、專案及指定討論串的永久記憶，並移除或還原。後台共用 Go 的敏感字串檢查、每範圍 30 筆上限與操作稽核。個人暫存記憶由 Discord Bot 在記憶體內管理。
+- **操作紀錄** 顯示最近 150 筆 Bot 稽核資料，時間為 UTC。後台記憶操作以 web/管理員編號記錄，設定異動記在 Laravel log。
+
+## 驗證
+
+先重新建置同版本的 Go 執行檔，於 admin 目錄執行 composer install 與 php vendor/bin/phpunit。測試使用獨立暫存設定、SQLite 記憶庫與記憶體使用者資料庫。於 repo 根目錄執行 go test ./... 可驗證 Bot 及命令介面。

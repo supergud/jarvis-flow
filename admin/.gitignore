@@ -1,0 +1,13 @@
+/vendor/
+/.env*
+!/.env.example
+/public/css/
+/public/js/
+/public/fonts/
+/public/build/
+/database/*.sqlite*
+/.phpunit.cache/
+/.phpunit.result.cache
+/storage/*.key
+/storage/framework/testing/
+/storage/framework/cache/data/

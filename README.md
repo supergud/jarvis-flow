@@ -6,6 +6,12 @@ Discord Bot 顯示名稱建議使用 **Jarvis**。
 
 在 Discord 討論串開啟任務，讓 Codex 與 Claude Code 依序修改同一條本地 Git 分支。程式使用 Laravel Go 的 process runner 啟動 Git、兩個 CLI 和專案測試，使用 DiscordGo 連線 Discord Gateway。
 
+## v0.4 管理後台
+
+[Laravel 13 + Filament 5 安裝與操作說明](admin/README.md) · [團隊設定範例](config.team.example.json)
+
+在 VPS 上讓管理後台與 Go Bot 共用一份設定與 SQLite 記憶庫，Windows 和 Mac 透過瀏覽器登入。後台可管理 Discord 頻道綁定、專案路徑、Docker 映像、測試參數、身分組讀寫規則、永久記憶與操作紀錄。後台帳戶與 Discord 角色分開管理。設定變更須重新啟動 Bot，記憶變更從下次派工生效。
+
 ## v0.2 團隊權限
 
 多人使用請以 [config.team.example.json](config.team.example.json) 建立本機 `config.json`。舊版 `config.example.json` 會進入本機信任模式，可操作整個工作樹及執行本機測試。切換時請保留原設定備份，逐個專案轉換，重啟 Bot。

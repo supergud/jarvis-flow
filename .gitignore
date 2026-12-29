@@ -1,4 +1,6 @@
 config.json
+config.json.lock
+config.json.legacy-*
 .env
 *.exe
 /jarvis-flow
