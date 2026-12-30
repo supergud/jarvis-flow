@@ -1,4 +1,4 @@
-# JARVIS Flow v0.4 管理後台
+# JARVIS Flow v0.5 管理後台
 
 以 VPS 作為主要工作環境。在同一台主機上部署 Go Bot 和 Laravel，Windows、Mac 透過 HTTPS 登入同一個後台。本機開發可另設獨立 config.json 和 State。專案路徑均指向 Bot 主機上的 Git 工作目錄。v0.4 管理已存在的本機 Git 專案，跨機器的程式碼同步仍由 Git 負責。
 
@@ -40,6 +40,15 @@ php artisan serve --host=127.0.0.1 --port=8080
 ```
 
 瀏覽 [本機管理後台](http://127.0.0.1:8080/admin)。預設會讀取 repo 根目錄的 config.json 和 jarvis-flow 執行檔，Windows 自動加上 .exe。
+
+## Discord 清單同步
+
+1. 用 Discord Developer Portal 的安裝連結將 Bot 加入要管理的伺服器，讓 Bot 可以查看目標頻道、在討論串發言與附加檔案。更新時請重建 Go 執行檔，再啟動 Bot。只有 Go 服務需要 DISCORD_TOKEN。
+2. Bot 成功連線後立即同步，以後每 5 分鐘更新一次。初次建立綁定時可先填妥 config.json 的本機路徑，保留範例的 Discord 欄位，從該目錄執行 `./jarvis-flow discord-sync` 或 PowerShell 的 `.\jarvis-flow.exe discord-sync`。此指令只同步清單，不會註冊指令或派工。
+3. 開啟「專案與權限」，按「重新讀取清單」取得主機上最近一次成功同步的資料。清單顯示名稱及 ID，切換伺服器後須重選父頻道及各身分組。父頻道包含文字、公告、論壇和媒體頻道。選單排除 @everyone 與由整合服務管理的身分組。擁有者仍以 Discord 使用者 ID 指定。
+4. 確認路徑與權限，儲存後重啟 Bot。Go 會再次核對每組綁定。若清單顯示已失效，請重新選擇或移除該項目。清單列出 Discord API 回傳的頻道，請另行確認 Bot 在目標討論串的實際權限。
+
+清單存於 State/discord-directory.json，只含名稱、ID 和更新時間。同步失敗保留上次成功的資料，超過 10 分鐘會提示。首次同步前仍可手動輸入 ID。若要更換 Bot，請先用新 Token 完成同步，再編輯綁定。
 
 ## 日常操作
 

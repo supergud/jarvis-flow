@@ -26,6 +26,7 @@ type eventRow struct {
 	At, Actor, Scope, Action string
 }
 type adminResult struct {
+	Directory             *discordDirectory `json:",omitempty"`
 	Projects              []Project
 	Legacy                bool
 	Version, Owner, State string
@@ -64,6 +65,12 @@ func adminCommand(file string, input io.Reader) (adminResult, error) {
 		out.Scopes["guild/"+p.Guild] = "伺服器 " + p.Guild
 		out.Scopes[projectKey(p.Guild, p.Channel, p.Repo)] = p.Name + " · " + p.Channel
 	}
+	if req.Command == "config" || req.Command == "validate" {
+		out.Directory, e = readDirectory(cfg.State)
+		if e != nil {
+			return out, e
+		}
+	}
 	if req.Command == "config" {
 		return out, nil
 	}
@@ -82,6 +89,9 @@ func adminCommand(file string, input io.Reader) (adminResult, error) {
 			return out, fmt.Errorf("請輸入有效的 Discord Owner ID")
 		}
 		for _, p := range req.Projects {
+			if e = out.Directory.validate(p); e != nil {
+				return out, e
+			}
 			if !snowflake.MatchString(p.Guild) || !snowflake.MatchString(p.Channel) || len(p.Test) == 0 || strings.TrimSpace(p.Test[0]) == "" {
 				return out, fmt.Errorf("請檢查伺服器、頻道 ID 與測試指令")
 			}

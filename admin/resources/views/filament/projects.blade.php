@@ -1,5 +1,19 @@
 <x-filament-panels::page>
     <x-filament::section>
+        <x-slot name="heading">Discord 清單</x-slot>
+        <x-slot name="afterHeader">
+            <x-filament::button color="gray" wire:click="refreshDirectory">重新讀取清單</x-filament::button>
+        </x-slot>
+        @if($directory === null)
+            <p>尚未同步，目前可手動輸入 ID。請啟動 Bot 或在主機執行 discord-sync。</p>
+        @else
+            <p>{{ count($directory['Guilds']) }} 個伺服器 · 上次同步 {{ $directory['Updated'] }}</p>
+            @if(empty($directory['Guilds']))
+                <p>請先邀請 Bot 加入伺服器。</p>
+            @elseif(now()->subMinutes(10)->gt($directory['Updated']))
+                <p>同步已超過 10 分鐘，請檢查 Bot 連線。</p>
+            @endif
+        @endif
         <strong>主機授權範圍</strong>
         @foreach($roots as $root)
             <p><code>{{ $root }}</code></p>

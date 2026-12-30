@@ -45,6 +45,23 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
+	token := os.Getenv("DISCORD_TOKEN")
+	if token == "" {
+		log.Fatal("缺少 DISCORD_TOKEN")
+	}
+	s, e := d.New("Bot " + token)
+	if e != nil {
+		log.Fatal(e)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if len(os.Args) == 2 && os.Args[1] == "discord-sync" {
+		if err := syncDirectory(ctx, s, settings.State); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("Discord 清單已更新")
+		return
+	}
 	store, e := openStore(settings.State)
 	if e != nil {
 		log.Fatal(e)
@@ -60,16 +77,6 @@ func main() {
 			log.Fatal(e)
 		}
 	}
-	token := os.Getenv("DISCORD_TOKEN")
-	if token == "" {
-		log.Fatal("缺少 DISCORD_TOKEN")
-	}
-	s, e := d.New("Bot " + token)
-	if e != nil {
-		log.Fatal(e)
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
 	s.Identify.Intents = d.IntentsGuilds
 	s.AddHandler(func(s *d.Session, i *d.InteractionCreate) {
 		if i.Type != d.InteractionApplicationCommand || !slices.Contains([]string{"task", "note", "memory", "flashmemory", "whoami"}, i.ApplicationCommandData().Name) {
@@ -231,6 +238,7 @@ func main() {
 		log.Fatal(e)
 	}
 	defer s.Close()
+	go monitorDirectory(ctx, s, settings.State)
 	registered := map[string]bool{}
 	for _, project := range settings.Projects {
 		guild := project.Guild

@@ -119,6 +119,43 @@ class AdminTest extends TestCase
         }
     }
 
+    public function test_discord_selects_reset_dependent_ids_and_save_string_ids(): void
+    {
+        $this->login();
+        $jarvis = app(Jarvis::class);
+        $state = $jarvis->call('config')['State'];
+        $directory = [
+            'Updated' => now()->toIso8601String(),
+            'Guilds' => [
+                '111111111111111111' => ['Name' => 'First workspace',
+                    'Channels' => ['222222222222222222' => 'first-room'],
+                    'Roles' => ['333333333333333333' => 'First team']],
+                '444444444444444444' => ['Name' => 'Second workspace',
+                    'Channels' => ['555555555555555555' => 'second-room'],
+                    'Roles' => ['666666666666666666' => 'Second team']],
+            ],
+        ];
+        $form = Livewire::test(Projects::class);
+        File::put($state.'/discord-directory.json', json_encode($directory));
+        $form->call('refreshDirectory')->assertSee('First workspace')->assertSee('First team');
+        $key = array_key_first($form->get('data.Projects'));
+        $path = "data.Projects.$key";
+        $role = array_key_first($form->get("$path.Roles"));
+        $form->set("$path.Guild", '444444444444444444')
+            ->assertSet("$path.Channel", null)
+            ->assertSet("$path.Roles.$role.ID", null)
+            ->assertSet("$path.Roles.$role.Write", ['src/**'])
+            ->assertSee('second-room')->assertSee('Second team')
+            ->set("$path.Channel", '555555555555555555')
+            ->set("$path.Roles.$role.ID", '666666666666666666')
+            ->call('save')->assertHasNoErrors();
+        $project = $jarvis->call('config')['Projects'][0];
+        $this->assertSame('444444444444444444', $project['Guild']);
+        $this->assertSame('555555555555555555', $project['Channel']);
+        $this->assertSame('666666666666666666', $project['Roles'][0]['ID']);
+        Livewire::test(Projects::class)->assertSee('Second team');
+    }
+
     public function test_memory_and_audit(): void
     {
         $this->login();

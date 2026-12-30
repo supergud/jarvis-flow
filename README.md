@@ -6,6 +6,10 @@ Discord Bot 顯示名稱建議使用 **Jarvis**。
 
 在 Discord 討論串開啟任務，讓 Codex 與 Claude Code 依序修改同一條本地 Git 分支。程式使用 Laravel Go 的 process runner 啟動 Git、兩個 CLI 和專案測試，使用 DiscordGo 連線 Discord Gateway。
 
+## v0.5 Discord 下拉選單
+
+將 Bot 邀入伺服器，重新建置 Go 執行檔並啟動。Bot 連線後立即同步，之後每 5 分鐘更新。首次綁定也可以在 config.json 所在目錄執行 `./jarvis-flow discord-sync`（Windows 使用 `.\jarvis-flow.exe discord-sync`）。進入後台「專案與權限」，依序選伺服器、父頻道和身分組。詳見[清單同步與權限](admin/README.md#discord-清單同步)。
+
 ## v0.4 管理後台
 
 [Laravel 13 + Filament 5 安裝與操作說明](admin/README.md) · [團隊設定範例](config.team.example.json)
