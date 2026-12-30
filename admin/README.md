@@ -58,6 +58,21 @@ php artisan serve --host=127.0.0.1 --port=8080
 - **記憶管理** 可新增全域、伺服器、專案及指定討論串的永久記憶，並移除或還原。後台共用 Go 的敏感字串檢查、每範圍 30 筆上限與操作稽核。個人暫存記憶由 Discord Bot 在記憶體內管理。
 - **操作紀錄** 顯示最近 150 筆 Bot 稽核資料，時間為 UTC。後台記憶操作以 web/管理員編號記錄，設定異動記在 Laravel log。
 
+## 專案隔離檢測中心
+
+以管理員登入 `/admin/isolation`，選擇兩筆已綁定的專案頻道，按「執行隔離檢測」。切換選項會清除舊結果。只有一筆綁定時，請先到「專案與權限」新增第二筆。檢測使用當下已儲存的設定，Bot 若尚未重啟，執行中的規則可能不同。
+
+檢測會在後台主機唯讀比對目錄、Git 共用目錄、Discord 父頻道與角色、記憶範圍、工作目錄規則，以及以下資源。後台服務帳戶需要讀取兩邊的專案資料。沒有權限時可保留「資料不足」，不要將正式環境的金鑰貼進後台。報告只回傳判定和處理建議。
+
+| 項目 | 比對依據 |
+| --- | --- |
+| 資料庫 | DB_URL、DATABASE_URL 或 DB_CONNECTION、DB_HOST、DB_PORT、DB_DATABASE。SQLite 需能解析檔案位置 |
+| Redis | REDIS_URL 或 REDIS_HOST、REDIS_PORT，另檢查 REDIS_DB、REDIS_CACHE_DB、REDIS_PREFIX、CACHE_PREFIX |
+| 儲存 | storage、public/storage、LARAVEL_STORAGE_PATH、STORAGE_PATH、FILESYSTEM_ROOT、UPLOAD_PATH 以及 AWS_BUCKET、S3_BUCKET、端點和前綴 |
+| 外部 API | 常見 API_URL、API_BASE_URL、BASE_URL、API_ENDPOINT、WEBHOOK_URL 主機，以及 API_KEY、API_TOKEN、TOKEN 等憑證值 |
+
+「有重疊」請優先確認是否應分離。「需確認」可能是刻意共享，例如全域記憶或同一 API 供應商。「設定不同」只表示已辨識的設定有差異。「資料不足」表示無法比較。解析限根目錄的一般 .env 檔案，大小上限 1 MiB。檢測不執行專案程式、不連線資料庫或外部服務，也無法辨識所有環境覆寫、DNS 別名、容器掛載、Git 遠端或雲端帳戶權限。
+
 ## 驗證
 
 先重新建置同版本的 Go 執行檔，於 admin 目錄執行 composer install 與 php vendor/bin/phpunit。測試使用獨立暫存設定、SQLite 記憶庫與記憶體使用者資料庫。於 repo 根目錄執行 go test ./... 可驗證 Bot 及命令介面。

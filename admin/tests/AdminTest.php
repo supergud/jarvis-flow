@@ -3,6 +3,8 @@
 namespace Tests;
 
 use App\Filament\Pages\Memory;
+use App\Filament\Pages\Isolation;
+use App\Services\IsolationCheck;
 use App\Filament\Pages\Projects;
 use App\Models\User;
 use App\Services\Jarvis;
@@ -58,8 +60,92 @@ class AdminTest extends TestCase
         $this->withExceptionHandling();
         $this->get('/admin/login')->assertOk();
         $this->get('/admin')->assertRedirect('/admin/login');
+        $this->get('/admin/isolation')->assertRedirect('/admin/login');
         $this->login(false);
         $this->get('/admin')->assertForbidden();
+        $this->get('/admin/isolation')->assertForbidden();
+    }
+
+    private function secondProject(): array
+    {
+        $project = $this->settings['Projects'][0];
+        $project['Name'] = 'second';
+        $project['Channel'] = '555555555555555555';
+        $project['Repo'] = $this->dir.'/second';
+        File::ensureDirectoryExists($project['Repo'].'/.git');
+        $this->settings['Roots'][] = $project['Repo'];
+        $this->settings['Projects'][] = $project;
+        File::put(config('jarvis.config'), json_encode($this->settings));
+
+        return [$this->settings['Projects'][0], $project];
+    }
+
+    public function test_isolation_detects_shared_resources_without_disclosing_values(): void
+    {
+        $this->login();
+        $this->get('/admin/isolation')->assertOk()->assertSee('請先加入另一個專案');
+        [$a, $b] = $this->secondProject();
+        File::ensureDirectoryExists($this->dir.'/shared/uploads');
+        $common = "REDIS_PREFIX=demo\nCACHE_PREFIX=demo\nAWS_BUCKET=private-bucket\nPAY_API_KEY=private-api-value\n";
+        $first = "DB_URL=mysql://account:private-password@localhost:3306/secret_db\nREDIS_URL=redis://localhost:6379/0\nAPI_URL=https://private-api.test/a\nSTORAGE_PATH=../shared\n";
+        $second = "DB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_DATABASE=secret_db\nREDIS_HOST=127.0.0.1\nAPI_URL=https://private-api.test/b\nSTORAGE_PATH=../shared/uploads\n";
+        File::put($a['Repo'].'/.env', $common.$first);
+        File::put($b['Repo'].'/.env', $common.$second);
+        $page = Livewire::test(Isolation::class)->set('left', $a['Channel'])->set('right', $b['Channel'])
+            ->call('inspect')->assertHasNoErrors()->assertSee('檢測結果')
+            ->assertDontSee('private-password')->assertDontSee('private-api-value')
+            ->assertDontSee('private-api.test')->assertDontSee('secret_db')->assertDontSee('private-bucket');
+        $rows = array_column($page->get('report'), 'status', 'name');
+        foreach (['資料庫', 'Redis', '本機與掛載儲存', '物件儲存', '外部 API 憑證'] as $name) {
+            $this->assertSame('有重疊', $rows[$name], $name);
+        }
+        $this->assertSame('需確認', $rows['外部 API 主機']);
+        $this->assertSame('需確認', $rows['Redis 快取前綴']);
+        $this->assertSame('設定不同', $rows['Git 共用目錄']);
+        $this->assertSame($common.$first, File::get($a['Repo'].'/.env'));
+        $page->set('right', $a['Channel'])->assertSet('report', [])->call('inspect')->assertHasErrors('pair');
+        $page->set('right', '../other')->call('inspect')->assertHasErrors('pair');
+        File::put(config('jarvis.config'), json_encode($this->settings, JSON_PRETTY_PRINT));
+        $page->set('right', $b['Channel'])->call('inspect')->assertHasErrors('pair');
+    }
+
+    public function test_isolation_distinct_missing_and_malformed_sources(): void
+    {
+        [$a, $b] = $this->secondProject();
+        $check = new IsolationCheck();
+        $inspect = fn () => array_column($check->compare($a, $b, false), 'status', 'name');
+        $this->assertSame('資料不足', $inspect()['資料庫']);
+        foreach ([$a, $b] as $project) {
+            $name = $project['Name'];
+            File::ensureDirectoryExists($project['Repo'].'/storage');
+            File::put($project['Repo'].'/.env', "DB_CONNECTION=pgsql\nDB_HOST=db\nDB_DATABASE=$name\nREDIS_HOST=$name\nAWS_BUCKET=$name\nAPI_KEY=$name\nAPI_BASE_URL=https://$name.test\n");
+        }
+        $rows = $inspect();
+        foreach (['資料庫', 'Redis', '本機與掛載儲存', '物件儲存', '外部 API 主機', '外部 API 憑證'] as $name) {
+            $this->assertSame('設定不同', $rows[$name], $name);
+        }
+        File::put($a['Repo'].'/.env', 'API_KEY="broken-secret');
+        $this->assertSame('資料不足', $inspect()['外部 API 憑證']);
+        $same = array_column($check->compare($b, $b, false), 'status', 'name');
+        $this->assertSame('有重疊', $same['專案目錄']);
+        $this->assertSame('有重疊', $same['Git 共用目錄']);
+    }
+
+    public function test_shared_sqlite_git_worktree_and_separate_prefixes(): void
+    {
+        [$a, $b] = $this->secondProject();
+        File::put($this->dir.'/shared.sqlite', '');
+        File::put($b['Repo'].'/.git/commondir', '../../repo/.git');
+        foreach ([$a, $b] as $project) {
+            $name = $project['Name'];
+            File::put($project['Repo'].'/.env', "DB_CONNECTION=sqlite\nDB_DATABASE=../shared.sqlite\nREDIS_HOST=cache\nREDIS_PREFIX=$name\nCACHE_PREFIX=$name\nAWS_BUCKET=shared\nAWS_ROOT=$name\n");
+        }
+        $rows = array_column((new IsolationCheck())->compare($a, $b, false), 'status', 'name');
+        $this->assertSame('有重疊', $rows['資料庫']);
+        $this->assertSame('有重疊', $rows['Git 共用目錄']);
+        $this->assertSame('需確認', $rows['Redis']);
+        $this->assertSame('設定不同', $rows['Redis 快取前綴']);
+        $this->assertSame('需確認', $rows['物件儲存']);
     }
 
     public function test_operator_creation(): void
