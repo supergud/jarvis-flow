@@ -12,6 +12,7 @@ import (
 
 // Local, one-shot management commands. The web process needs no bot token or Docker socket.
 type adminRequest struct {
+	Guild, Parent, Name                  string
 	Owner                                string
 	Command, Actor, Scope, Body, Version string
 	ID                                   int64
@@ -26,6 +27,8 @@ type eventRow struct {
 	At, Actor, Scope, Action string
 }
 type adminResult struct {
+	Channel               string            `json:",omitempty"`
+	GitHub                *githubCatalog    `json:",omitempty"`
 	Directory             *discordDirectory `json:",omitempty"`
 	Projects              []Project
 	Legacy                bool
@@ -36,7 +39,10 @@ type adminResult struct {
 	Events                []eventRow
 }
 
-func projectKey(guild, channel, repo string) string {
+func projectKey(guild, channel, repo string, remote ...int64) string {
+	if len(remote) > 0 && remote[0] > 0 {
+		repo = fmt.Sprintf("github:%d", remote[0])
+	}
 	return fmt.Sprintf("project/%s/%s/%x", guild, channel, sha256.Sum256([]byte(repo)))
 }
 
@@ -63,9 +69,13 @@ func adminCommand(file string, input io.Reader) (adminResult, error) {
 	out.Scopes = map[string]string{"global": "全域"}
 	for _, p := range cfg.Projects {
 		out.Scopes["guild/"+p.Guild] = "伺服器 " + p.Guild
-		out.Scopes[projectKey(p.Guild, p.Channel, p.Repo)] = p.Name + " · " + p.Channel
+		out.Scopes[projectKey(p.Guild, p.Channel, p.Repo, p.RepositoryID)] = p.Name + " · " + p.Channel
 	}
 	if req.Command == "config" || req.Command == "validate" {
+		out.GitHub, e = readGitHub(cfg.State)
+		if e != nil {
+			return out, e
+		}
 		out.Directory, e = readDirectory(cfg.State)
 		if e != nil {
 			return out, e
@@ -88,8 +98,12 @@ func adminCommand(file string, input io.Reader) (adminResult, error) {
 		if !snowflake.MatchString(cfg.Owner) {
 			return out, fmt.Errorf("請輸入有效的 Discord Owner ID")
 		}
-		for _, p := range req.Projects {
-			if e = out.Directory.validate(p); e != nil {
+		for i := range req.Projects {
+			p := &req.Projects[i]
+			if e = out.GitHub.bind(p); e != nil {
+				return out, e
+			}
+			if e = out.Directory.validate(*p); e != nil {
 				return out, e
 			}
 			if !snowflake.MatchString(p.Guild) || !snowflake.MatchString(p.Channel) || len(p.Test) == 0 || strings.TrimSpace(p.Test[0]) == "" {
@@ -113,6 +127,9 @@ func adminCommand(file string, input io.Reader) (adminResult, error) {
 			return out, e
 		}
 		for _, p := range checked.Projects {
+			if p.GitHub != "" {
+				continue
+			}
 			if _, e = os.Stat(p.Repo + string(os.PathSeparator) + ".git"); e != nil {
 				return out, fmt.Errorf("%s 必須指向 Git 專案根目錄", p.Name)
 			}
@@ -127,6 +144,13 @@ func adminCommand(file string, input io.Reader) (adminResult, error) {
 	}
 	defer store.db.Close()
 	switch req.Command {
+	case "create-channel":
+		out.Channel, e = store.requestChannel(cfg.State, req)
+		if e != nil {
+			return out, e
+		}
+		out.Directory, e = readDirectory(cfg.State)
+		return out, e
 	case "events":
 		rows, e := store.db.Query("SELECT at,actor,scope,action FROM audit ORDER BY rowid DESC LIMIT 150")
 		if e != nil {

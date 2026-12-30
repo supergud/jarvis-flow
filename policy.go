@@ -17,6 +17,8 @@ type Policy struct {
 	ManageMemory bool
 }
 type Project struct {
+	GitHub, Branch                                    string
+	RepositoryID                                      int64
 	Name, Guild, Channel, Repo, AgentImage, TestImage string
 	Test, Protected                                   []string
 	Roles                                             []Policy
@@ -30,6 +32,8 @@ type Settings struct {
 	legacy                     bool
 }
 type Config struct {
+	GitHub, Branch                     string
+	RepositoryID                       int64
 	Repo, State, AgentImage, TestImage string
 	Test, Protected                    []string
 	Role                               Policy
@@ -104,8 +108,8 @@ func loadSettings(data []byte) (Settings, error) {
 	if !json.Valid(data) {
 		return s, fmt.Errorf("無效的設定檔")
 	}
-	if len(s.Projects) == 0 {
-		if len(s.Roots) > 0 || s.Projects != nil {
+	if s.Projects == nil {
+		if len(s.Roots) > 0 {
 			return s, fmt.Errorf("缺少專案，拒絕降級成舊模式")
 		}
 		if s.Role == "" || s.Repo == "" {
@@ -114,8 +118,10 @@ func loadSettings(data []byte) (Settings, error) {
 		s.legacy = true
 		s.Roots = []string{s.Repo}
 		s.Projects = []Project{{Name: "legacy", Guild: s.Guild, Channel: s.Channel, Repo: s.Repo, Test: s.Test, Roles: []Policy{{ID: s.Role, Write: []string{"**"}, ManageMemory: true}}}}
-	} else if s.Owner == "" || len(s.Roots) == 0 {
-		return s, fmt.Errorf("需要 Owner 和 Roots")
+	} else if s.Owner == "" || s.Roots == nil {
+		return s, fmt.Errorf("需要 Owner 和 Roots，僅使用 GitHub 時 Roots 可設為 []")
+	} else if s.Repo != "" || s.Guild != "" || s.Channel != "" || s.Role != "" || len(s.Test) > 0 {
+		return s, fmt.Errorf("不可混用新舊設定")
 	}
 	if e := os.MkdirAll(s.State, 0700); e != nil {
 		return s, e
@@ -137,19 +143,25 @@ func loadSettings(data []byte) (Settings, error) {
 	seen := map[string]bool{}
 	for i := range s.Projects {
 		p := &s.Projects[i]
-		if !identifier.MatchString(p.Name) || !identifier.MatchString(p.Guild) || !identifier.MatchString(p.Channel) || seen[p.Channel] || len(p.Test) == 0 || len(p.Roles) == 0 || !filepath.IsAbs(p.Repo) {
+		if !identifier.MatchString(p.Name) || !identifier.MatchString(p.Guild) || !identifier.MatchString(p.Channel) || seen[p.Channel] || len(p.Test) == 0 || len(p.Roles) == 0 {
 			return s, fmt.Errorf("無效或重複的專案設定 %q", p.Name)
 		}
 		seen[p.Channel] = true
-		p.Repo, e = filepath.EvalSymlinks(p.Repo)
-		if e != nil {
-			return s, e
-		}
-		if inside(p.Repo, state) || inside(state, p.Repo) || !slices.ContainsFunc(s.Roots, func(r string) bool { return inside(r, p.Repo) }) {
-			return s, fmt.Errorf("專案超出 Roots 或與 State 重疊")
-		}
-		if !s.legacy && (s.Repo != "" || s.Guild != "" || s.Channel != "" || s.Role != "" || len(s.Test) > 0) {
-			return s, fmt.Errorf("不可混用新舊設定")
+		if p.GitHub != "" {
+			if !validRepo(p.GitHub) || p.RepositoryID <= 0 || p.Branch == "" || p.Repo != "" || s.legacy {
+				return s, fmt.Errorf("GitHub 綁定不完整")
+			}
+		} else {
+			if !filepath.IsAbs(p.Repo) || p.Branch != "" || p.RepositoryID != 0 {
+				return s, fmt.Errorf("請確認本機專案設定")
+			}
+			p.Repo, e = filepath.EvalSymlinks(p.Repo)
+			if e != nil {
+				return s, e
+			}
+			if inside(p.Repo, state) || inside(state, p.Repo) || !slices.ContainsFunc(s.Roots, func(r string) bool { return inside(r, p.Repo) }) {
+				return s, fmt.Errorf("專案超出 Roots 或與 State 重疊")
+			}
 		}
 		if !s.legacy && (p.AgentImage == "" || p.TestImage == "" || strings.HasPrefix(p.AgentImage, "-") || strings.HasPrefix(p.TestImage, "-")) {
 			return s, fmt.Errorf("請設定容器映像")
@@ -186,7 +198,7 @@ func (s Settings) resolve(guild, channel, user string, roles []string) (Config, 
 			if s.legacy {
 				state = s.State
 			}
-			return Config{Repo: p.Repo, State: state, Test: p.Test, AgentImage: p.AgentImage, TestImage: p.TestImage, Protected: p.Protected, Role: role, Actor: user}, true
+			return Config{GitHub: p.GitHub, Branch: p.Branch, RepositoryID: p.RepositoryID, Repo: p.Repo, State: state, Test: p.Test, AgentImage: p.AgentImage, TestImage: p.TestImage, Protected: p.Protected, Role: role, Actor: user}, true
 		}
 	}
 	return Config{}, false

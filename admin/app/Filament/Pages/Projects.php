@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Services\Jarvis;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
@@ -31,6 +32,8 @@ class Projects extends Page
     public bool $legacy;
     #[Locked]
     public ?array $directory = null;
+    #[Locked]
+    public ?array $github = null;
 
     public array $data = [];
 
@@ -41,6 +44,7 @@ class Projects extends Page
         $this->roots = $settings['Roots'];
         $this->legacy = $settings['Legacy'];
         $this->directory = $settings['Directory'] ?? null;
+        $this->github = $settings['GitHub'] ?? null;
         if ($this->legacy) {
             $settings['Projects'][0]['Test'] = [];
             $settings['Projects'][0]['Roles'][0]['Write'] = [];
@@ -51,7 +55,58 @@ class Projects extends Page
 
     public function refreshDirectory(Jarvis $jarvis): void
     {
-        $this->directory = $jarvis->call('config')['Directory'] ?? null;
+        $config = $jarvis->call('config');
+        $this->directory = $config['Directory'] ?? null;
+        $this->github = $config['GitHub'] ?? null;
+    }
+
+    private function repositories(?string $current): array
+    {
+        $names = array_keys($this->github['Repositories'] ?? []);
+        natcasesort($names);
+        $options = array_combine($names, $names);
+        if ($current && ! isset($options[$current])) {
+            $options[$current] = '請重新同步 · '.$current;
+        }
+
+        return $options;
+    }
+
+    private function branches(?string $repo, ?string $current): array
+    {
+        $branches = $this->github['Repositories'][$repo]['Branches'] ?? [];
+        $options = array_combine($branches, $branches);
+        if ($current && ! isset($options[$current])) {
+            $options[$current] = '請重新同步 · '.$current;
+        }
+
+        return $options;
+    }
+
+    private function createChannelAction(): Action
+    {
+        return Action::make('createChannel')->label('建立文字頻道')->icon('heroicon-o-plus')
+            ->visible(fn (Get $get) => isset($this->directory['Guilds'][$get('Guild')]))
+            ->modalHeading(fn (Get $get) => '建立文字頻道 · '.($this->directory['Guilds'][$get('Guild')]['Name'] ?? ''))
+            ->modalDescription('頻道會立即建立，沿用所選分類或伺服器的權限。請先確認哪些人可以查看程式碼附件。')
+            ->modalSubmitActionLabel('確認建立頻道')
+            ->schema(fn (Get $get) => [
+                TextInput::make('name')->label('頻道名稱')->required()->maxLength(80)
+                    ->regex('/^[\p{Ll}\p{Lo}\p{N}_-]+$/u')->helperText('使用中文、小寫字母、數字、底線或連字號。'),
+                Select::make('parent')->label('Discord 分類')->placeholder('無分類，使用伺服器預設權限')
+                    ->options($this->directory['Guilds'][$get('Guild')]['Categories'] ?? [])
+                    ->stateCast(new OptionStateCast(shouldCastToInteger: false)),
+            ])
+            ->action(function (array $data, Get $get, Set $set) {
+                $reply = app(Jarvis::class)->call('create-channel', [
+                    'Guild' => (string) $get('Guild'),
+                    'Name' => $data['name'],
+                    'Parent' => (string) ($data['parent'] ?? ''),
+                ]);
+                $this->directory = $reply['Directory'];
+                $set('Channel', $reply['Channel']);
+                Notification::make()->success()->title('頻道已建立，請儲存專案綁定')->send();
+            });
     }
 
     private function discordSelect(string $field, string $label): Select
@@ -87,7 +142,17 @@ class Projects extends Page
                 ->itemLabel(fn (array $state) => $state['Name'] ?? '新增專案')
                 ->schema([
                     TextInput::make('Name')->label('專案代號')->required()->regex('/^[a-zA-Z0-9_-]+$/')->maxLength(64),
-                    TextInput::make('Repo')->label('主機 Git 絕對路徑')->required(),
+                    Select::make('GitHub')->label('GitHub 私人儲存庫')->placeholder('使用主機上的 Git 專案')
+                        ->options(fn (Get $get) => $this->repositories($get('GitHub')))
+                        ->live()->afterStateUpdated(function (Set $set, ?string $state) {
+                            $set('Branch', $this->github['Repositories'][$state]['default_branch'] ?? null);
+                        }),
+                    Select::make('Branch')->label('派工起始分支')->required()
+                        ->stateCast(new OptionStateCast(shouldCastToInteger: false))
+                        ->visible(fn (Get $get) => filled($get('GitHub')))
+                        ->options(fn (Get $get) => $this->branches($get('GitHub'), $get('Branch'))),
+                    TextInput::make('Repo')->label('主機 Git 絕對路徑')->required()
+                        ->visible(fn (Get $get) => blank($get('GitHub'))),
                     $this->directory === null
                         ? TextInput::make('Guild')->label('Discord 伺服器 ID')->required()
                         : $this->discordSelect('Guild', 'Discord 伺服器')->live()
@@ -101,6 +166,7 @@ class Projects extends Page
                     $this->directory === null
                         ? TextInput::make('Channel')->label('父頻道 ID')->required()
                         : $this->discordSelect('Channel', '父頻道')
+                            ->suffixAction($this->createChannelAction())
                             ->options(fn (Get $get) => $this->choices('Channels', $get('Guild'), $get('Channel')))
                             ->placeholder('請先選擇伺服器，再選擇頻道'),
                     TextInput::make('AgentImage')->label('AI 容器映像')->default('jarvis-agents:local')->required(),

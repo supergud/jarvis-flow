@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	d "github.com/bwmarrin/discordgo"
@@ -20,6 +21,7 @@ type discordDirectory struct {
 type guildOptions struct {
 	Name            string
 	Channels, Roles map[string]string
+	Categories      map[string]string
 }
 
 type directoryAPI interface {
@@ -48,6 +50,11 @@ func fetchDirectory(ctx context.Context, api directoryAPI) (*discordDirectory, e
 			options := guildOptions{Name: guild.Name, Channels: map[string]string{}, Roles: map[string]string{}}
 			for _, ch := range channels {
 				switch ch.Type {
+				case d.ChannelTypeGuildCategory:
+					if options.Categories == nil {
+						options.Categories = map[string]string{}
+					}
+					options.Categories[ch.ID] = ch.Name
 				case d.ChannelTypeGuildText, d.ChannelTypeGuildNews, d.ChannelTypeGuildForum, d.ChannelTypeGuildMedia:
 					options.Channels[ch.ID] = ch.Name
 				}
@@ -74,11 +81,18 @@ func fetchDirectory(ctx context.Context, api directoryAPI) (*discordDirectory, e
 
 func directoryPath(state string) string { return filepath.Join(state, "discord-directory.json") }
 
+var directoryLock sync.Mutex
+
 func syncDirectory(ctx context.Context, api directoryAPI, state string) error {
+	directoryLock.Lock()
+	defer directoryLock.Unlock()
 	snapshot, err := fetchDirectory(ctx, api)
 	if err != nil {
 		return err
 	}
+	return saveDirectory(state, directoryPath(state), snapshot)
+}
+func saveDirectory(state, target string, snapshot any) error {
 	temp, err := os.CreateTemp(state, ".directory-*")
 	if err != nil {
 		return err
@@ -92,7 +106,7 @@ func syncDirectory(ctx context.Context, api directoryAPI, state string) error {
 	if closed != nil {
 		return closed
 	}
-	return os.Rename(temp.Name(), directoryPath(state))
+	return os.Rename(temp.Name(), target)
 }
 func monitorDirectory(ctx context.Context, api directoryAPI, state string) {
 	ticker := time.NewTicker(5 * time.Minute)

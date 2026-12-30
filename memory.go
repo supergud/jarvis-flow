@@ -23,6 +23,7 @@ func openStore(state string) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	_, e = db.Exec(`PRAGMA busy_timeout=5000;
+ CREATE TABLE IF NOT EXISTS channel_requests(id INTEGER PRIMARY KEY, actor TEXT, guild TEXT, parent TEXT, name TEXT, expires INTEGER, status TEXT, result TEXT);
  CREATE TABLE IF NOT EXISTS memory(id INTEGER PRIMARY KEY, scope TEXT, body TEXT, deleted INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS audit(at TEXT DEFAULT CURRENT_TIMESTAMP, actor TEXT, scope TEXT, action TEXT, item INTEGER);`)
 	if e != nil {

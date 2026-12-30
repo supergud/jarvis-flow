@@ -1,6 +1,6 @@
 <x-filament-panels::page>
     <x-filament::section>
-        <x-slot name="heading">Discord 清單</x-slot>
+        <x-slot name="heading">Discord 與 GitHub 連線</x-slot>
         <x-slot name="afterHeader">
             <x-filament::button color="gray" wire:click="refreshDirectory">重新讀取清單</x-filament::button>
         </x-slot>
@@ -13,6 +13,11 @@
             @elseif(now()->subMinutes(10)->gt($directory['Updated']))
                 <p>同步已超過 10 分鐘，請檢查 Bot 連線。</p>
             @endif
+        @endif
+        @if($github)
+            <p>GitHub · {{ count($github['Repositories']) }} 個私人儲存庫 · 上次同步 {{ $github['Updated'] }}</p>
+        @else
+            <p>GitHub App 尚未同步。請在 Bot 主機執行 github-sync，或選用本機專案。</p>
         @endif
         <strong>主機授權範圍</strong>
         @foreach($roots as $root)

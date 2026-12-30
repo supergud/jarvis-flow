@@ -15,7 +15,7 @@
         @foreach($Projects as $project)
             <div style="padding:.8rem 0;overflow-wrap:anywhere">
                 <strong>{{ $project['Name'] }}</strong>
-                <p>{{ $project['Repo'] }}</p>
+                <p>{{ !empty($project['GitHub']) ? $project['GitHub'].' · '.$project['Branch'] : $project['Repo'] }}</p>
                 <small>伺服器 {{ $project['Guild'] }} · 頻道 {{ $project['Channel'] }}</small>
             </div>
         @endforeach

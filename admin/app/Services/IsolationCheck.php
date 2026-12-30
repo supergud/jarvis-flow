@@ -17,10 +17,16 @@ final class IsolationCheck
     public function compare(array $a, array $b, bool $legacy): array
     {
         $this->rows = [];
-        $left = $a['Repo'];
-        $right = $b['Repo'];
-        $this->paths('專案目錄', [$left], [$right], '請分開工作目錄，避免將一個專案置於另一個專案內。');
-        $this->paths('Git 共用目錄', [$this->gitDirectory($left)], [$this->gitDirectory($right)], '共用 Git 物件庫與分支，請確認是否刻意使用同一個儲存庫。');
+        if (!empty($a['GitHub']) || !empty($b['GitHub'])) {
+            $same = !empty($a['RepositoryID']) && $a['RepositoryID'] === ($b['RepositoryID'] ?? null);
+            $this->row('GitHub 儲存庫', $same ? self::SHARED : self::UNKNOWN,
+                $same ? '共用 GitHub 儲存庫，請核對分支與角色。' : 'GitHub 專案按任務下載，無法從後台檢查部署主機的 .env、資料庫、Redis、儲存和 API。');
+        } else {
+            $left = $a['Repo'];
+            $right = $b['Repo'];
+            $this->paths('專案目錄', [$left], [$right], '請分開工作目錄，避免將一個專案置於另一個專案內。');
+            $this->paths('Git 共用目錄', [$this->gitDirectory($left)], [$this->gitDirectory($right)], '共用 Git 物件庫與分支，請確認是否刻意使用同一個儲存庫。');
+        }
         $this->row('Discord 頻道', $a['Channel'] === $b['Channel'] ? self::SHARED : self::DIFFERENT, '檢查父頻道綁定。');
         $shared = array_intersect(array_column($a['Roles'], 'ID'), array_column($b['Roles'], 'ID'));
         $this->row('Discord 身分組', $shared ? self::REVIEW : self::DIFFERENT,
@@ -32,6 +38,9 @@ final class IsolationCheck
             ? '本機信任模式沒有容器隔離。'
             : '依團隊模式設定，每個任務建立獨立工作目錄。未檢查執行中的容器。');
 
+        if (!isset($left, $right)) {
+            return $this->rows;
+        }
         $x = $this->environment($left);
         $y = $this->environment($right);
         $this->row('環境設定來源', $x && $y ? '已讀取' : self::UNKNOWN,

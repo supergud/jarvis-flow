@@ -13,7 +13,7 @@ import (
 type agentFunc func(context.Context, string, string, string) error
 
 func command(ctx context.Context, dir, input string, args ...string) (*process.Result, error) {
-	runner := process.New(process.Options{}).Dir(dir).Timeout(30 * time.Minute).UnsetEnv("DISCORD_TOKEN")
+	runner := process.New(process.Options{}).Dir(dir).Timeout(30 * time.Minute).UnsetEnv("DISCORD_TOKEN").UnsetEnv("GITHUB_APP_PRIVATE_KEY_FILE")
 	return runner.Input(input).Run(ctx, args[0], args[1:]...)
 }
 
@@ -41,7 +41,7 @@ func edit(ctx context.Context, dir, name, prompt string) error {
 	return r.EnsureSuccessful()
 }
 func pipeline(ctx context.Context, c Config, thread, goal, first string, agent agentFunc, notify func(string)) (string, error) {
-	if c.AgentImage != "" {
+	if c.AgentImage != "" && c.GitHub == "" {
 		actual, err := filepath.EvalSymlinks(c.Repo)
 		if err != nil || actual != c.Repo {
 			return "", fmt.Errorf("專案路徑已變更")
@@ -57,16 +57,27 @@ func pipeline(ctx context.Context, c Config, thread, goal, first string, agent a
 	}
 	dir := filepath.Join(root, "tree")
 	branch := "discord/" + thread
-	base, e := git(ctx, c.Repo, "rev-parse", "HEAD")
-	if e != nil {
-		return "", e
-	}
-	base = strings.TrimSpace(base)
 	if c.AgentImage != "" {
 		ctx = context.WithValue(ctx, restrictedGit{}, true)
 	}
-	if _, e = git(ctx, c.Repo, "worktree", "add", "-b", branch, dir, base); e != nil {
-		return "", e
+	var base string
+	var e error
+	if c.GitHub != "" {
+		fetch, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		base, e = configuredApp().checkout(fetch, c, dir, branch)
+		if e != nil {
+			return "", e
+		}
+	} else {
+		base, e = git(ctx, c.Repo, "rev-parse", "HEAD")
+		if e != nil {
+			return "", e
+		}
+		base = strings.TrimSpace(base)
+		if _, e = git(ctx, c.Repo, "worktree", "add", "-b", branch, dir, base); e != nil {
+			return "", e
+		}
 	}
 	order := []string{"codex", "claude"}
 	if first == "claude" {

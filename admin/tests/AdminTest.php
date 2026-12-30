@@ -8,6 +8,7 @@ use App\Services\IsolationCheck;
 use App\Filament\Pages\Projects;
 use App\Models\User;
 use App\Services\Jarvis;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\File;
@@ -240,6 +241,59 @@ class AdminTest extends TestCase
         $this->assertSame('555555555555555555', $project['Channel']);
         $this->assertSame('666666666666666666', $project['Roles'][0]['ID']);
         Livewire::test(Projects::class)->assertSee('Second team');
+    }
+
+    public function test_github_branch_selection_channel_action_and_revalidation(): void
+    {
+        $this->login();
+        $jarvis = app(Jarvis::class);
+        $initial = $jarvis->call('config');
+        $state = $initial['State'];
+        $project = $initial['Projects'][0];
+        $guild = ['Name' => 'Studio', 'Channels' => [$project['Channel'] => 'dev'],
+            'Categories' => ['777777777777777777' => 'Only developers'],
+            'Roles' => [$project['Roles'][0]['ID'] => 'Editors']];
+        File::put($state.'/discord-directory.json', json_encode([
+            'Updated' => now()->toIso8601String(), 'Guilds' => [$project['Guild'] => $guild],
+        ]));
+        File::put($state.'/github-directory.json', json_encode([
+            'Updated' => now()->toIso8601String(),
+            'Repositories' => [
+                'studio/site' => ['ID' => 11, 'Private' => true, 'default_branch' => 'main', 'Branches' => ['main', 'feature/map']],
+                'studio/docs' => ['ID' => 12, 'Private' => true, 'default_branch' => 'trunk', 'Branches' => ['trunk']],
+            ],
+        ]));
+        $form = Livewire::test(Projects::class)->assertSee('studio/site');
+        $key = array_key_first($form->get('data.Projects'));
+        $path = "data.Projects.$key";
+        $action = TestAction::make('createChannel')->schemaComponent("Projects.$key.Channel", 'form');
+        $form->mountAction($action)->assertActionMounted($action);
+        $fields = $form->instance()->getSchema('mountedActionSchema0')->getComponents();
+        $this->assertContains('Only developers', $fields[1]->getOptions());
+        $jarvis->call('events');
+        $db = new \PDO('sqlite:'.$state.'/jarvis.sqlite');
+        $db->exec("CREATE TRIGGER mock_bot AFTER INSERT ON channel_requests
+            WHEN NEW.name='web-dev' AND NEW.parent='777777777777777777'
+            BEGIN UPDATE channel_requests SET status='done',result='888888888888888888' WHERE id=NEW.id; END");
+        $guild['Channels']['888888888888888888'] = 'web-dev';
+        File::put($state.'/discord-directory.json', json_encode([
+            'Updated' => now()->toIso8601String(), 'Guilds' => [$project['Guild'] => $guild],
+        ]));
+        $form->set('mountedActions.0.data.name', 'web-dev')
+            ->set('mountedActions.0.data.parent', '777777777777777777')->callMountedAction()
+            ->assertHasNoErrors()->assertSet("$path.Channel", '888888888888888888');
+        $form->set("$path.GitHub", 'studio/docs')->assertSet("$path.Branch", 'trunk')
+            ->set("$path.GitHub", 'studio/site')->assertSet("$path.Branch", 'main')
+            ->assertSee('feature/map')->set("$path.Branch", 'feature/map')
+            ->call('save')->assertHasNoErrors();
+        $saved = $jarvis->call('config');
+        $this->assertSame(11, $saved['Projects'][0]['RepositoryID']);
+        $this->assertSame('', $saved['Projects'][0]['Repo']);
+        $this->assertSame('feature/map', $saved['Projects'][0]['Branch']);
+        $this->assertSame('888888888888888888', $saved['Projects'][0]['Channel']);
+        $saved['Projects'][0]['Branch'] = 'trunk';
+        $this->expectException(ValidationException::class);
+        $jarvis->saveProjects($saved['Projects'], $saved['Version'], $saved['Owner']);
     }
 
     public function test_memory_and_audit(): void

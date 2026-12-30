@@ -1,6 +1,28 @@
-# JARVIS Flow v0.5 管理後台
+# JARVIS Flow v0.6 管理後台
 
-以 VPS 作為主要工作環境。在同一台主機上部署 Go Bot 和 Laravel，Windows、Mac 透過 HTTPS 登入同一個後台。本機開發可另設獨立 config.json 和 State。專案路徑均指向 Bot 主機上的 Git 工作目錄。v0.4 管理已存在的本機 Git 專案，跨機器的程式碼同步仍由 Git 負責。
+## GitHub App 與 Discord 頻道
+
+1. 更新 Go 執行檔和後台。建立 GitHub App，關閉 Webhook，Repository permissions 設 Contents 為 Read-only，保留 Metadata 讀取。在目標帳號或組織安裝，選 Only select repositories，勾選要開放給後台管理員的私人庫。此版支援單一安裝，略過封存庫。
+2. 產生 PEM 私鑰，放在網站、工作目錄及版本控制之外，限制為 Bot 帳號可讀。把下列環境變數設在 Go Bot 服務，替換示例數字。Installation ID 可從安裝設定頁網址末段取得。Laravel 不需要私鑰。
+
+   ```ini
+   GITHUB_APP_ID=123456
+   GITHUB_INSTALLATION_ID=987654
+   GITHUB_APP_PRIVATE_KEY_FILE=/etc/jarvis/github-app.pem
+   ```
+
+3. 保留現有 config.json。全新純遠端環境可從下方範例開始，換成管理者 Discord ID 和可寫入的絕對路徑。用 Bot 的環境在設定檔所在目錄執行 `./jarvis-flow github-sync` 可立即同步。Bot 執行時每 15 分鐘更新一次，後台重新載入清單即可讀取快照。
+
+   ```json
+   {"Owner":"123456789012345678","State":"/var/lib/jarvis","Roots":[],"Projects":[]}
+   ```
+
+4. 設好 DISCORD_TOKEN 並啟動 Bot。在專案表單選擇私人庫、來源分支、伺服器及頻道。要開新文字頻道，先給 Bot「管理頻道」權限，按頻道旁的 ＋，輸入名稱、選分類並確認。頻道立即建立並自動選取，取消編輯仍會保留頻道。逾時時先去 Discord 確認再重試。
+5. 私人庫請選已限制可見成員的分類，確認 Bot 能查看、發文、建立討論串及上傳附件。未選分類會套用伺服器預設權限。派工身分組限制不會隱藏差異附件。設定身分組、可讀寫路徑和測試後儲存並重啟 Bot。
+
+每次新任務以短效權杖抓取來源分支，在 State 下建立獨立工作目錄。兩個代理共用任務分支，結果回傳 Discord，不會自動推送或開 PR。遠端庫的隔離檢測無法直接讀取部署環境的 .env，仍需另行核對外部服務。
+
+以 VPS 作為主要工作環境。在同一台主機上部署 Go Bot 和 Laravel，Windows、Mac 透過 HTTPS 登入同一個後台。本機開發可另設獨立 config.json 和 State。本機模式的專案路徑指向 Bot 主機上的 Git 工作目錄。
 
 ## 安裝
 

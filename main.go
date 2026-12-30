@@ -45,6 +45,14 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
+	app := configuredApp()
+	if len(os.Args) == 2 && os.Args[1] == "github-sync" {
+		if err := app.sync(context.Background(), settings.State); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("GitHub 清單已更新")
+		return
+	}
 	token := os.Getenv("DISCORD_TOKEN")
 	if token == "" {
 		log.Fatal("缺少 DISCORD_TOKEN")
@@ -114,7 +122,7 @@ func main() {
 			reply("無法記錄操作")
 			return
 		}
-		projectKey := projectKey(i.GuildID, ch.ParentID, c.Repo)
+		projectKey := projectKey(i.GuildID, ch.ParentID, c.Repo, c.RepositoryID)
 		keys := []string{"global", "guild/" + i.GuildID, projectKey, projectKey + "/thread/" + ch.ID}
 		flash := ch.ID + "/" + user
 		if data.Name == "whoami" {
@@ -239,6 +247,10 @@ func main() {
 	}
 	defer s.Close()
 	go monitorDirectory(ctx, s, settings.State)
+	go store.serveChannels(ctx, s, settings.State)
+	if app.id != "" {
+		go app.monitor(ctx, settings.State)
+	}
 	registered := map[string]bool{}
 	for _, project := range settings.Projects {
 		guild := project.Guild
