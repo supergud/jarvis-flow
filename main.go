@@ -189,6 +189,14 @@ func main() {
 			reply("需求疑似含有憑證")
 			return
 		}
+		if !settings.legacy {
+			for _, key := range []string{"CODEX_API_KEY", "ANTHROPIC_API_KEY"} {
+				if _, err := agentKey(key); err != nil {
+					reply("AI 憑證尚未設定完成，本次未建立任務。")
+					return
+				}
+			}
+		}
 		c.Memory, err = store.snapshot(keys, flash)
 		if err != nil {
 			reply("無法載入記憶")

@@ -158,12 +158,32 @@ func isolated(ctx context.Context, c Config, tree string, testing bool, run func
 	return nil
 }
 func dockerArgs(dir, image string, testing bool) []string {
-	args := []string{binary("docker"), "run", "--rm", "-i", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=256", "--memory=2g", "--mount", "type=bind,source=" + dir + ",target=/workspace", "-w", "/workspace", "-e", "HOME=/tmp"}
+	args := []string{binary("docker"), "run", "--rm", "-i", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=256", "--memory=2g", "--mount", "type=bind,source=" + dir + ",target=/workspace", "-w", "/workspace", "-e", "HOME=/home/agent", "--tmpfs", "/home/agent:rw,exec,nosuid,nodev,size=128m"}
+	args = append(args, "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m")
 	if testing {
 		args = append(args, "--network=none")
 	}
 	return append(args, image)
 }
+
+// systemd credentials live only in the service mount namespace. Keep environment
+// support for local installations. Never pass secrets as Docker arguments.
+func agentKey(name string) (string, error) {
+	key := os.Getenv(name)
+	if dir := os.Getenv("CREDENTIALS_DIRECTORY"); dir != "" {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err == nil {
+			key = strings.TrimSpace(string(b))
+		} else if !os.IsNotExist(err) {
+			return "", fmt.Errorf("無法讀取 %s", name)
+		}
+	}
+	if key == "" || strings.ContainsAny(key, "\r\n") {
+		return "", fmt.Errorf("缺少或無效的 %s", name)
+	}
+	return key, nil
+}
+
 func restrictedEdit(c Config) agentFunc {
 	return func(ctx context.Context, tree, name, prompt string) error {
 		return isolated(ctx, c, tree, false, func(dir string) error {
@@ -174,15 +194,20 @@ func restrictedEdit(c Config) agentFunc {
 				key = "ANTHROPIC_API_KEY"
 				cli = []string{"claude", "-p", "--permission-mode", "acceptEdits", "--tools", "Read,Edit,Write,Glob,Grep"}
 			}
-			if os.Getenv(key) == "" {
-				return fmt.Errorf("缺少 %s", key)
+			value, err := agentKey(key)
+			if err != nil {
+				return err
 			}
-			args = append(args[:len(args)-1], "-e", key, c.AgentImage)
-			r, e := command(ctx, dir, prompt, append(args, cli...)...)
+			// The shell consumes one line. The CLI receives only the remaining prompt.
+			args = append(args, "sh", "-ec", `IFS= read -r `+key+`; export `+key+`; exec "$@"`, "jarvis")
+			r, e := command(ctx, dir, value+"\n"+prompt, append(args, cli...)...)
 			if e != nil {
-				return e
+				return fmt.Errorf("%s 容器執行失敗", name)
 			}
-			return r.EnsureSuccessful()
+			if !r.Successful() {
+				return fmt.Errorf("%s 容器退出碼 %d", name, r.ExitCode)
+			}
+			return nil
 		})
 	}
 }

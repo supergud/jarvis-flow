@@ -2,6 +2,24 @@
 
 > One Discord. Multiple AI Agents. One Workflow.
 
+## 第三階段隔離測試
+
+在專用服務帳號的 Rootless Docker 中執行 `docker build -t jarvis-agents:phase3 -f Dockerfile.agents .`，另備 `alpine:3.21`。Bot 使用該帳號的 Docker socket，容器只掛載任務副本。測試容器斷網，代理容器仍須連線。不要把主機 Docker socket 掛進容器。
+
+測試專案使用獨立的 `jarvis-test` 儲存庫。角色只讀 README.md，只寫 src/**。測試命令應檢查 src/handoff.txt 依序為 codex 和 claude 兩行。這是交接測試規格，其他任務請改用專案自己的測試。
+
+從含有 config.json 的服務工作目錄執行已編譯的 Go 測試程式，傳入 `-test.run TestGitHubSandboxHandoff -test.v`。設定 `JARVIS_HANDOFF_TEST=fixture` 使用真實 GitHub App 讀取 main 和斷網的腳本代理。設定 `live` 才會付費呼叫兩個模型。兩種模式都使用臨時工作目錄，不推送、不發送 Discord 訊息。若 systemd 使用 PrivateTmp，TMPDIR 必須指向 Docker 也可見的私有目錄。
+
+Windows 可執行 `scripts/set-demo-keys.ps1 -Target demo`，以 SSH 將兩把獨立測試金鑰存入主機 /etc/jarvis。由 systemd 服務載入以下設定並重新啟動。切勿把私鑰加入 Git 或 Laravel 表單。
+
+```ini
+[Service]
+LoadCredential=CODEX_API_KEY:/etc/jarvis/codex.key
+LoadCredential=ANTHROPIC_API_KEY:/etc/jarvis/claude.key
+```
+
+上線前請在相同容器限制下測試 `codex sandbox linux /bin/echo OK`。部分 Docker 主機不支援巢狀命名空間，這會影響 Codex 的 shell 工具。請勿為此授予 privileged 或關閉主機防護。
+
 **v0.6** 在[管理後台](admin/README.md)挑選 GitHub App 授權的公開或私人儲存庫和來源分支，綁定既有 Discord 頻道或直接建立文字頻道。原有本機 Git 專案仍可使用。
 
 Discord Bot 顯示名稱建議使用 **Jarvis**。
