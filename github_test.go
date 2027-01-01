@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-func TestPrivateGitHubApp(t *testing.T) {
+func TestPublicAndPrivateGitHubApp(t *testing.T) {
 	state := t.TempDir()
 	key, e := rsa.GenerateKey(rand.Reader, 2048)
 	if e != nil {
@@ -49,6 +49,8 @@ func TestPrivateGitHubApp(t *testing.T) {
 			switch r.URL.Path {
 			case "/installation/repositories":
 				body = `{"repositories":[{"id":11,"private":true,"full_name":"studio/site","default_branch":"main"},{"id":14,"private":false,"full_name":"studio/public"},{"id":15,"private":true,"archived":true,"full_name":"studio/old"}]}`
+			case "/repos/studio/public/branches":
+				body = `[{"name":"trunk"}]`
 			case "/repos/studio/site/branches":
 				body = `[{"name":"main"},{"name":"feature/map"}]`
 			case "/repos/studio/site":
@@ -65,8 +67,17 @@ func TestPrivateGitHubApp(t *testing.T) {
 		t.Fatal(e)
 	}
 	catalog, e := readGitHub(state)
-	if e != nil || len(catalog.Repositories) != 1 {
+	if e != nil || len(catalog.Repositories) != 2 {
 		t.Fatal(e)
+	}
+	pub := Project{GitHub: "studio/public", Branch: "trunk"}
+	if e = catalog.bind(&pub); e != nil || pub.RepositoryID != 14 || catalog.Repositories[pub.GitHub].Private {
+		t.Fatal(pub, e)
+	}
+	for _, name := range []string{"studio/old", "studio/unlisted"} {
+		if catalog.bind(&Project{GitHub: name, Branch: "main"}) == nil {
+			t.Fatal(name)
+		}
 	}
 	p := Project{GitHub: "studio/site", Branch: "feature/map"}
 	if e = catalog.bind(&p); e != nil || p.RepositoryID != 11 {

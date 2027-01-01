@@ -15,7 +15,7 @@
             @endif
         @endif
         @if($github)
-            <p>GitHub · {{ count($github['Repositories']) }} 個私人儲存庫 · 上次同步 {{ $github['Updated'] }}</p>
+            <p>GitHub · {{ count($github['Repositories']) }} 個已授權儲存庫 · 上次同步 {{ $github['Updated'] }}</p>
         @else
             <p>GitHub App 尚未同步。請在 Bot 主機執行 github-sync，或選用本機專案。</p>
         @endif

@@ -64,7 +64,11 @@ class Projects extends Page
     {
         $names = array_keys($this->github['Repositories'] ?? []);
         natcasesort($names);
-        $options = array_combine($names, $names);
+        $options = [];
+        foreach ($names as $name) {
+            $visibility = ($this->github['Repositories'][$name]['Private'] ?? true) ? '私人' : '公開';
+            $options[$name] = $name.' · '.$visibility;
+        }
         if ($current && ! isset($options[$current])) {
             $options[$current] = '請重新同步 · '.$current;
         }
@@ -142,7 +146,7 @@ class Projects extends Page
                 ->itemLabel(fn (array $state) => $state['Name'] ?? '新增專案')
                 ->schema([
                     TextInput::make('Name')->label('專案代號')->required()->regex('/^[a-zA-Z0-9_-]+$/')->maxLength(64),
-                    Select::make('GitHub')->label('GitHub 私人儲存庫')->placeholder('使用主機上的 Git 專案')
+                    Select::make('GitHub')->label('GitHub 儲存庫')->placeholder('使用主機上的 Git 專案')
                         ->options(fn (Get $get) => $this->repositories($get('GitHub')))
                         ->live()->afterStateUpdated(function (Set $set, ?string $state) {
                             $set('Branch', $this->github['Repositories'][$state]['default_branch'] ?? null);

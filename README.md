@@ -2,7 +2,7 @@
 
 > One Discord. Multiple AI Agents. One Workflow.
 
-**v0.6** 在[管理後台](admin/README.md)挑選 GitHub App 授權的私人儲存庫和來源分支，綁定既有 Discord 頻道或直接建立文字頻道。原有本機 Git 專案仍可使用。
+**v0.6** 在[管理後台](admin/README.md)挑選 GitHub App 授權的公開或私人儲存庫和來源分支，綁定既有 Discord 頻道或直接建立文字頻道。原有本機 Git 專案仍可使用。
 
 Discord Bot 顯示名稱建議使用 **Jarvis**。
 

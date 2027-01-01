@@ -155,7 +155,7 @@ func (a githubApp) sync(ctx context.Context, state string) error {
 			return e
 		}
 		for _, repo := range result.Repositories {
-			if !repo.Private || repo.Archived || !validRepo(repo.FullName) || repo.ID <= 0 {
+			if repo.Archived || !validRepo(repo.FullName) || repo.ID <= 0 {
 				continue
 			}
 			for n := 1; ; n++ {
@@ -202,8 +202,8 @@ func (catalog *githubCatalog) bind(p *Project) error {
 		return errors.New("請先同步 GitHub App")
 	}
 	repo, ok := catalog.Repositories[p.GitHub]
-	if !ok || !repo.Private || repo.Archived || repo.ID <= 0 || !slices.Contains(repo.Branches, p.Branch) {
-		return errors.New("請重新選擇已授權的私人儲存庫及分支")
+	if !ok || repo.Archived || repo.ID <= 0 || !slices.Contains(repo.Branches, p.Branch) {
+		return errors.New("請重新選擇已授權的儲存庫及分支")
 	}
 	p.RepositoryID = repo.ID
 	p.Repo = ""
@@ -220,7 +220,7 @@ func (a githubApp) checkout(ctx context.Context, c Config, dir, branch string) (
 	if e = a.request(ctx, "repos/"+c.GitHub, token, nil, &live); e != nil {
 		return "", e
 	}
-	if live.ID != c.RepositoryID || !live.Private || live.Archived || !strings.EqualFold(live.FullName, c.GitHub) {
+	if live.ID != c.RepositoryID || live.Archived || !strings.EqualFold(live.FullName, c.GitHub) {
 		return "", errors.New("GitHub 儲存庫授權已變更")
 	}
 	return fetchBranch(ctx, "https://github.com/"+c.GitHub+".git", token, dir, c.Branch, branch)

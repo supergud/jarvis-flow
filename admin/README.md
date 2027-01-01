@@ -2,7 +2,7 @@
 
 ## GitHub App 與 Discord 頻道
 
-1. 更新 Go 執行檔和後台。建立 GitHub App，關閉 Webhook，Repository permissions 設 Contents 為 Read-only，保留 Metadata 讀取。在目標帳號或組織安裝，選 Only select repositories，勾選要開放給後台管理員的私人庫。此版支援單一安裝，略過封存庫。
+1. 更新 Go 執行檔和後台。建立 GitHub App，關閉 Webhook，Repository permissions 設 Contents 為 Read-only，保留 Metadata 讀取。在目標帳號或組織安裝，選 Only select repositories，勾選要開放給後台管理員的公開或私人庫。此版支援單一安裝，略過封存庫。
 2. 產生 PEM 私鑰，放在網站、工作目錄及版本控制之外，限制為 Bot 帳號可讀。把下列環境變數設在 Go Bot 服務，替換示例數字。Installation ID 可從安裝設定頁網址末段取得。Laravel 不需要私鑰。
 
    ```ini
@@ -17,7 +17,7 @@
    {"Owner":"123456789012345678","State":"/var/lib/jarvis","Roots":[],"Projects":[]}
    ```
 
-4. 設好 DISCORD_TOKEN 並啟動 Bot。在專案表單選擇私人庫、來源分支、伺服器及頻道。要開新文字頻道，先給 Bot「管理頻道」權限，按頻道旁的 ＋，輸入名稱、選分類並確認。頻道立即建立並自動選取，取消編輯仍會保留頻道。逾時時先去 Discord 確認再重試。
+4. 設好 DISCORD_TOKEN 並啟動 Bot。在專案表單選擇公開或私人庫、來源分支、伺服器及頻道。要開新文字頻道，先給 Bot「管理頻道」權限，按頻道旁的 ＋，輸入名稱、選分類並確認。頻道立即建立並自動選取，取消編輯仍會保留頻道。逾時時先去 Discord 確認再重試。
 5. 私人庫請選已限制可見成員的分類，確認 Bot 能查看、發文、建立討論串及上傳附件。未選分類會套用伺服器預設權限。派工身分組限制不會隱藏差異附件。設定身分組、可讀寫路徑和測試後儲存並重啟 Bot。
 
 每次新任務以短效權杖抓取來源分支，在 State 下建立獨立工作目錄。兩個代理共用任務分支，結果回傳 Discord，不會自動推送或開 PR。遠端庫的隔離檢測無法直接讀取部署環境的 .env，仍需另行核對外部服務。

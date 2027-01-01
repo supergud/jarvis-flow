@@ -260,10 +260,10 @@ class AdminTest extends TestCase
             'Updated' => now()->toIso8601String(),
             'Repositories' => [
                 'studio/site' => ['ID' => 11, 'Private' => true, 'default_branch' => 'main', 'Branches' => ['main', 'feature/map']],
-                'studio/docs' => ['ID' => 12, 'Private' => true, 'default_branch' => 'trunk', 'Branches' => ['trunk']],
+                'studio/docs' => ['ID' => 12, 'Private' => false, 'default_branch' => 'trunk', 'Branches' => ['trunk']],
             ],
         ]));
-        $form = Livewire::test(Projects::class)->assertSee('studio/site');
+        $form = Livewire::test(Projects::class)->assertSee('studio/site · 私人')->assertSee('studio/docs · 公開');
         $key = array_key_first($form->get('data.Projects'));
         $path = "data.Projects.$key";
         $action = TestAction::make('createChannel')->schemaComponent("Projects.$key.Channel", 'form');
@@ -291,6 +291,12 @@ class AdminTest extends TestCase
         $this->assertSame('', $saved['Projects'][0]['Repo']);
         $this->assertSame('feature/map', $saved['Projects'][0]['Branch']);
         $this->assertSame('888888888888888888', $saved['Projects'][0]['Channel']);
+        $key = array_key_first($form->get('data.Projects'));
+        $form->set("data.Projects.$key.GitHub", 'studio/docs')->call('save')->assertHasNoErrors();
+        $public = $jarvis->call('config');
+        $this->assertSame(12, $public['Projects'][0]['RepositoryID']);
+        $this->assertSame('trunk', $public['Projects'][0]['Branch']);
+        $saved['Version'] = $public['Version'];
         $saved['Projects'][0]['Branch'] = 'trunk';
         $this->expectException(ValidationException::class);
         $jarvis->saveProjects($saved['Projects'], $saved['Version'], $saved['Owner']);
