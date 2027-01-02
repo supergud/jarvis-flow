@@ -2,7 +2,7 @@
 
 > One Discord. Multiple AI Agents. One Workflow.
 
-**v0.7** [MCP 專案管理中心](admin/README.md) 支援 WordPress + WooCommerce 唯讀查詢。網站綁定和程式碼專案各用獨立頻道。在網站主頻道輸入 `/site` 即可查看商品、文章與分類摘要，不需 AI 金鑰。
+**v0.8** [MCP 專案管理中心](admin/README.md) 支援 WordPress + WooCommerce 唯讀查詢。網站綁定和程式碼專案各用獨立頻道。在網站主頻道輸入 `/site` 即可查看商品、文章與分類摘要，不需 AI 金鑰。
 
 ## 第三階段隔離測試
 
@@ -97,3 +97,11 @@ State 下的 jarvis.sqlite 以明文儲存永久記憶、已移除的項目及 a
 執行 `go test ./...`。測試以臨時 Git repo 和模擬編輯器驗證兩種交棒順序、版本傳遞、累積差異、主工作目錄隔離與重複派工。
 
 PowerShell 設定 `$env:JARVIS_DOCKER_TEST="1"` 後執行 `go test -count=1 -v ./...`，可用 alpine:3.21 實測容器隔離、兩輪交棒與提交前拒絕越權變更。
+
+
+## v0.8 統一派工
+
+在綁定的文字頻道用 `/task` 自動建立公開討論串，頻道成員可見。已在討論串內就沿用原串。Bot 需要建立公開討論串及在討論串傳送訊息的權限。新伺服器完成綁定後請重啟 Bot。
+
+- GitHub 頻道沿用專案身分組、可寫路徑和 AI 憑證檢查。可用 `first` 調整順序。
+- MCP 頻道由指定身分組或 Owner 使用。輸入 `/task goal:列出商品分類`、`查詢商品`、`列出文章`、`文章分類` 或 `網站概況`。使用公開唯讀轉接器，回傳總數與每類前五筆名稱，不使用 AI 或原生寫入權限。僅自己查看請在主頻道用 `/site`。

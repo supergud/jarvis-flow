@@ -125,12 +125,33 @@ func main() {
 			return
 		}
 		ch, err := s.Channel(i.ChannelID)
-		if err != nil || !ch.IsThread() {
+		data := i.ApplicationCommandData()
+		if err != nil || ch.GuildID != i.GuildID || (!ch.IsThread() && (data.Name != "task" || ch.Type != d.ChannelTypeGuildText)) {
 			reply("請在專案討論串使用")
 			return
 		}
-		c, ok := settings.resolve(i.GuildID, ch.ParentID, user, i.Member.Roles)
-		data := i.ApplicationCommandData()
+		parent := ch.ID
+		if ch.IsThread() {
+			parent = ch.ParentID
+		}
+		if data.Name == "task" {
+			panel, e := readSites(settings.State)
+			if e != nil {
+				reply("無法確認專案綁定，請檢查 MCP 設定。")
+				return
+			}
+			host, e := panel.taskHost(settings, i.GuildID, parent, user, i.Member.Roles)
+			if e != nil {
+				store.audit(user, ch.ID, "denied:task")
+				reply(e.Error())
+				return
+			}
+			if host != "" {
+				runSiteTask(ctx, s, store, ch, user, host, data, reply)
+				return
+			}
+		}
+		c, ok := settings.resolve(i.GuildID, parent, user, i.Member.Roles)
 		if !ok {
 			store.audit(user, ch.ID, "denied:"+data.Name)
 			reply("未授權的伺服器、頻道或身分組")
@@ -140,7 +161,7 @@ func main() {
 			reply("無法記錄操作")
 			return
 		}
-		projectKey := projectKey(i.GuildID, ch.ParentID, c.Repo, c.RepositoryID)
+		projectKey := projectKey(i.GuildID, parent, c.Repo, c.RepositoryID)
 		keys := []string{"global", "guild/" + i.GuildID, projectKey, projectKey + "/thread/" + ch.ID}
 		flash := ch.ID + "/" + user
 		if data.Name == "whoami" {
@@ -215,6 +236,19 @@ func main() {
 				}
 			}
 		}
+		if !ch.IsThread() {
+			ch, err = taskThread(s, ch, "開發任務")
+			if err != nil {
+				reply(threadError)
+				return
+			}
+			keys[3] = projectKey + "/thread/" + ch.ID
+			flash = ch.ID + "/" + user
+			if store.audit(user, ch.ID, "task:git") != nil {
+				reply("無法記錄操作")
+				return
+			}
+		}
 		c.Memory, err = store.snapshot(keys, flash)
 		if err != nil {
 			reply("無法載入記憶")
@@ -224,7 +258,7 @@ func main() {
 		if !settings.legacy {
 			editor = restrictedEdit(c)
 		}
-		reply("已收到，執行結果會貼在這個討論串。")
+		reply("已收到，執行結果會貼在 <#" + ch.ID + ">。")
 		post := func(msg string) {
 			_, err := s.ChannelMessageSendComplex(ch.ID, &d.MessageSend{Content: msg, AllowedMentions: silent})
 			if err != nil {
@@ -277,41 +311,38 @@ func main() {
 	if app.id != "" {
 		go app.monitor(ctx, settings.State)
 	}
-	registered := map[string]bool{}
+	guilds := map[string]bool{}
+	for _, p := range settings.Projects {
+		guilds[p.Guild] = true
+	}
 	sites, err := readSites(settings.State)
 	if err != nil {
 		log.Print(err)
 	} else {
-		guilds := map[string]bool{}
 		for _, p := range sites.Projects {
-			guilds[p.Guild] = true
-		}
-		for _, p := range settings.Projects {
-			guilds[p.Guild] = true
-		}
-		for guild := range guilds {
-			if _, err := s.ApplicationCommandCreate(s.State.User.ID, guild, &d.ApplicationCommand{Name: "site", Description: "唯讀查詢此頻道綁定的網站商品、文章及分類"}); err != nil {
-				log.Print("無法註冊 site 指令：", err)
+			if _, ok := guilds[p.Guild]; !ok {
+				guilds[p.Guild] = false
 			}
 		}
 	}
-	for _, project := range settings.Projects {
-		guild := project.Guild
-		if registered[guild] {
+	for guild, gitEnabled := range guilds {
+		if _, err := s.ApplicationCommandCreate(s.State.User.ID, guild, &d.ApplicationCommand{Name: "site", Description: "唯讀查詢此頻道綁定的網站商品、文章及分類"}); err != nil {
+			log.Print("無法註冊 site 指令：", err)
+		}
+		_, e = s.ApplicationCommandCreate(s.State.User.ID, guild, &d.ApplicationCommand{Name: "task", Description: "依頻道開啟 Git 開發或 MCP 唯讀任務，主頻道自動開串", Options: []*d.ApplicationCommandOption{
+			{Type: d.ApplicationCommandOptionString, Name: "goal", Description: "需求與驗收條件", Required: true},
+			{Type: d.ApplicationCommandOptionString, Name: "first", Description: "僅 Git 專案適用，先執行的工具（預設 Codex）", Choices: []*d.ApplicationCommandOptionChoice{{Name: "Codex", Value: "codex"}, {Name: "Claude Code", Value: "claude"}}},
+		}})
+		if e != nil {
+			log.Fatal(e)
+		}
+		if !gitEnabled {
 			continue
 		}
-		registered[guild] = true
 		for _, cmd := range memoryCommands() {
 			if _, err := s.ApplicationCommandCreate(s.State.User.ID, guild, cmd); err != nil {
 				log.Fatal(err)
 			}
-		}
-		_, e = s.ApplicationCommandCreate(s.State.User.ID, guild, &d.ApplicationCommand{Name: "task", Description: "在本串啟動雙代理開發任務", Options: []*d.ApplicationCommandOption{
-			{Type: d.ApplicationCommandOptionString, Name: "goal", Description: "需求與驗收條件", Required: true},
-			{Type: d.ApplicationCommandOptionString, Name: "first", Description: "先執行的工具（預設 Codex）", Choices: []*d.ApplicationCommandOptionChoice{{Name: "Codex", Value: "codex"}, {Name: "Claude Code", Value: "claude"}}},
-		}})
-		if e != nil {
-			log.Fatal(e)
 		}
 		_, e = s.ApplicationCommandCreate(s.State.User.ID, guild, &d.ApplicationCommand{Name: "note", Description: "第一輪執行期間補充交接需求", Options: []*d.ApplicationCommandOption{{Type: d.ApplicationCommandOptionString, Name: "text", Description: "下一輪要處理的補充", Required: true}}})
 		if e != nil {

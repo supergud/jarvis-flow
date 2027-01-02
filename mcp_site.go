@@ -217,7 +217,7 @@ func publicList(ctx context.Context, client *http.Client, host string, idx int) 
 	return out, nil
 }
 
-var mcpIdentity = &mcp.Implementation{Name: "jarvis-flow", Version: "0.7.0"}
+var mcpIdentity = &mcp.Implementation{Name: "jarvis-flow", Version: "0.8.0"}
 
 func publicServer(host string, client *http.Client) *mcp.Server {
 	server := mcp.NewServer(mcpIdentity, nil)
@@ -231,6 +231,10 @@ func publicServer(host string, client *http.Client) *mcp.Server {
 }
 
 func publicReport(ctx context.Context, host string, client *http.Client) (*siteReport, error) {
+	return queryReport(ctx, host, client, "")
+}
+
+func queryReport(ctx context.Context, host string, client *http.Client, label string) (*siteReport, error) {
 	a, b := mcp.NewInMemoryTransports()
 	server, err := publicServer(host, client).Connect(ctx, a, nil)
 	if err != nil {
@@ -248,6 +252,9 @@ func publicReport(ctx context.Context, host string, client *http.Client) (*siteR
 	}
 	report := &siteReport{Updated: time.Now().UTC().Format(time.RFC3339)}
 	for _, t := range siteTools {
+		if label != "" && label != t.Label && !(label == "分類" && strings.HasSuffix(t.Label, label)) {
+			continue
+		}
 		result, e := session.CallTool(ctx, &mcp.CallToolParams{Name: t.Key, Arguments: struct{}{}})
 		if e != nil || result.IsError {
 			return nil, fmt.Errorf("%s 查詢失敗，請檢查網站 REST API", t.Label)
