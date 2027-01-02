@@ -1,4 +1,14 @@
-# JARVIS Flow v0.6 管理後台
+# JARVIS Flow v0.7 管理後台
+
+## MCP 專案管理中心
+
+1. 同步更新 Go 執行檔和 Laravel 後台。在主機的 `/etc/jarvis-mcp/sites.json` 設定核准的網站，例如 `{"shop.example.org":"示範商店"}`。僅填入自己管理的公開 HTTPS 網域，不含路徑。由主機管理員維護，勿允許網頁程序寫入。如使用 JARVIS_MCP_DIR 自訂路徑，Bot 和 PHP 需設為相同值。
+2. 在 `/admin/mcp-projects` 選擇網站、伺服器、主頻道及一個可查詢身分組，儲存後按「測試唯讀連線」。每個網站綁定一個主頻道，儲存會更新該網站的舊綁定。設定存於 State/mcp-projects.json。解除綁定保留網站與 Discord 頻道。
+3. 重啟 Bot 以便在新伺服器註冊指令。指定身分組或設定的 Owner 可直接在該頻道使用 `/site`，回覆僅操作者可見。無須討論串、GitHub 或 AI 金鑰。
+
+公開查詢透過 Go MCP SDK 的程序內 client/server 進行 initialize、tools/list 與 tools/call。四個工具僅 GET WordPress posts、categories 及 WooCommerce Store API products、products/categories，固定採用 index.php?rest_route=，讀取總筆數與前五項名稱。Discord 摘要只列前三項。轉接器不開放網路監聽，不跟隨重新導向。
+
+原生 MCP 檢測獨立於公開查詢。主機可另存 `<網域>.auth`，內容為 Base64 編碼的「WordPress 使用者名稱:應用程式密碼」。Base64 並未加密，請限 root 寫入、專用服務群組讀取，放於上述目錄，禁止提交至版本庫。請使用專用低權限帳號。後台測試僅向同網域的 /index.php?rest_route=/mcp/mcp-adapter-default-server 發出 MCP 初始化及工具探索，不執行遠端工具。若網站要求 OAuth 或其他權限，請先檢查該網站的授權設定。撤銷時請在 WordPress 個人資料中撤銷該應用程式密碼。
 
 ## GitHub App 與 Discord 頻道
 

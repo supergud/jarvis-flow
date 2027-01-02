@@ -56,15 +56,49 @@ class AdminTest extends TestCase
         $this->actingAs($user);
     }
 
+    public function test_mcp_channel_binding(): void
+    {
+        $this->login();
+        $config = app(Jarvis::class)->call('config');
+        $git = $config['Projects'][0];
+        $site = 'shop.example.org';
+        $channel = '555555555555555555';
+        $role = $git['Roles'][0]['ID'];
+        File::put($this->dir.'/sites.json', json_encode([$site => 'Test Shop']));
+        File::put($config['State'].'/discord-directory.json', json_encode(['Guilds' => [
+            $git['Guild'] => ['Name' => 'Demo', 'Channels' => [$git['Channel'] => 'git', $channel => 'shop'],
+                'Roles' => [$role => 'Editors']],
+        ]]));
+        $previous = $_ENV['JARVIS_MCP_DIR'] ?? null;
+        $_ENV['JARVIS_MCP_DIR'] = $this->dir;
+        try {
+            $this->get('/admin/mcp-projects')->assertOk()->assertSee('Test Shop');
+            $page = Livewire::test(\App\Filament\Pages\McpProjects::class)
+                ->set('guild', $git['Guild'])->set('role', $role)
+                ->set('channel', $git['Channel'])->call('save')->assertHasErrors(['bridge'])
+                ->set('channel', $channel)->call('save')->assertHasNoErrors()
+                ->assertSee('#shop')->assertSee('Editors');
+            $this->assertSame($site, app(Jarvis::class)->call('mcp-list')['MCP']['Projects'][$site]['Host']);
+            $page->call('unbind')->assertHasNoErrors()->assertSet('bindings', []);
+        } finally {
+            unset($_ENV['JARVIS_MCP_DIR']);
+            if ($previous !== null) {
+                $_ENV['JARVIS_MCP_DIR'] = $previous;
+            }
+        }
+    }
+
     public function test_access(): void
     {
         $this->withExceptionHandling();
         $this->get('/admin/login')->assertOk();
         $this->get('/admin')->assertRedirect('/admin/login');
         $this->get('/admin/isolation')->assertRedirect('/admin/login');
+        $this->get('/admin/mcp-projects')->assertRedirect('/admin/login');
         $this->login(false);
         $this->get('/admin')->assertForbidden();
         $this->get('/admin/isolation')->assertForbidden();
+        $this->get('/admin/mcp-projects')->assertForbidden();
     }
 
     private function secondProject(): array

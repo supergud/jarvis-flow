@@ -1,6 +1,8 @@
 config.json
 *.pem
 *.key
+*.auth
+/scripts/connect-*.ps1
 config.json.lock
 config.json.legacy-*
 .env

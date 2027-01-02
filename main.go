@@ -87,7 +87,7 @@ func main() {
 	}
 	s.Identify.Intents = d.IntentsGuilds
 	s.AddHandler(func(s *d.Session, i *d.InteractionCreate) {
-		if i.Type != d.InteractionApplicationCommand || !slices.Contains([]string{"task", "note", "memory", "flashmemory", "whoami"}, i.ApplicationCommandData().Name) {
+		if i.Type != d.InteractionApplicationCommand || !slices.Contains([]string{"task", "note", "memory", "flashmemory", "whoami", "site"}, i.ApplicationCommandData().Name) {
 			return
 		}
 		reply := func(msg string) {
@@ -106,6 +106,24 @@ func main() {
 			return
 		}
 		user := i.Member.User.ID
+		if i.ApplicationCommandData().Name == "site" {
+			panel, err := readSites(settings.State)
+			if err != nil {
+				reply("網站設定無法讀取")
+				return
+			}
+			host := panel.resolve(i.GuildID, i.ChannelID, i.Member.Roles, user == settings.Owner)
+			if host == "" {
+				reply("請在已授權的網站主頻道使用 /site")
+				return
+			}
+			if err = store.audit(user, i.ChannelID, "site:"+host); err != nil {
+				reply("無法記錄操作")
+				return
+			}
+			reply(siteSummary(ctx, host))
+			return
+		}
 		ch, err := s.Channel(i.ChannelID)
 		if err != nil || !ch.IsThread() {
 			reply("請在專案討論串使用")
@@ -260,6 +278,23 @@ func main() {
 		go app.monitor(ctx, settings.State)
 	}
 	registered := map[string]bool{}
+	sites, err := readSites(settings.State)
+	if err != nil {
+		log.Print(err)
+	} else {
+		guilds := map[string]bool{}
+		for _, p := range sites.Projects {
+			guilds[p.Guild] = true
+		}
+		for _, p := range settings.Projects {
+			guilds[p.Guild] = true
+		}
+		for guild := range guilds {
+			if _, err := s.ApplicationCommandCreate(s.State.User.ID, guild, &d.ApplicationCommand{Name: "site", Description: "唯讀查詢此頻道綁定的網站商品、文章及分類"}); err != nil {
+				log.Print("無法註冊 site 指令：", err)
+			}
+		}
+	}
 	for _, project := range settings.Projects {
 		guild := project.Guild
 		if registered[guild] {

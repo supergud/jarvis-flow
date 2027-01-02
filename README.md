@@ -2,6 +2,8 @@
 
 > One Discord. Multiple AI Agents. One Workflow.
 
+**v0.7** [MCP 專案管理中心](admin/README.md) 支援 WordPress + WooCommerce 唯讀查詢。網站綁定和程式碼專案各用獨立頻道。在網站主頻道輸入 `/site` 即可查看商品、文章與分類摘要，不需 AI 金鑰。
+
 ## 第三階段隔離測試
 
 在專用服務帳號的 Rootless Docker 中執行 `docker build -t jarvis-agents:phase3 -f Dockerfile.agents .`，另備 `alpine:3.21`。Bot 使用該帳號的 Docker socket，容器只掛載任務副本。測試容器斷網，代理容器仍須連線。不要把主機 Docker socket 掛進容器。

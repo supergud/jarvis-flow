@@ -12,6 +12,7 @@ import (
 
 // Local, one-shot management commands. The web process needs no bot token or Docker socket.
 type adminRequest struct {
+	Site                                 siteProject
 	Guild, Parent, Name                  string
 	Owner                                string
 	Command, Actor, Scope, Body, Version string
@@ -27,6 +28,7 @@ type eventRow struct {
 	At, Actor, Scope, Action string
 }
 type adminResult struct {
+	MCP                   *sitePanel        `json:",omitempty"`
 	Channel               string            `json:",omitempty"`
 	GitHub                *githubCatalog    `json:",omitempty"`
 	Directory             *discordDirectory `json:",omitempty"`
@@ -66,6 +68,9 @@ func adminCommand(file string, input io.Reader) (adminResult, error) {
 	out.Owner = cfg.Owner
 	out.State = cfg.State
 	out.Projects = cfg.Projects
+	if strings.HasPrefix(req.Command, "mcp-") {
+		return siteAdmin(req, cfg, out)
+	}
 	out.Scopes = map[string]string{"global": "全域"}
 	for _, p := range cfg.Projects {
 		out.Scopes["guild/"+p.Guild] = "伺服器 " + p.Guild
@@ -85,6 +90,17 @@ func adminCommand(file string, input io.Reader) (adminResult, error) {
 		return out, nil
 	}
 	if req.Command == "validate" {
+		panel, err := readSites(cfg.State)
+		if err != nil {
+			return out, err
+		}
+		for _, pr := range req.Projects {
+			for _, b := range panel.Projects {
+				if pr.Channel == b.Channel {
+					return out, fmt.Errorf("此頻道已綁定 MCP 網站")
+				}
+			}
+		}
 		if len(req.Projects) == 0 {
 			return out, fmt.Errorf("請保留至少一個專案")
 		}
