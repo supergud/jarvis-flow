@@ -39,6 +39,7 @@ func siteAdmin(req adminRequest, cfg Settings, out adminResult) (adminResult, er
 		return out, errors.New("MCP 設定已變更，請重新載入")
 	}
 	host := req.Site.Host
+	previous := panel.Projects[host]
 	switch req.Command {
 	case "mcp-bind":
 		if e = panel.bind(cfg, out.Directory, req.Site); e != nil {
@@ -53,6 +54,14 @@ func siteAdmin(req adminRequest, cfg Settings, out adminResult) (adminResult, er
 		if panel.Sites[host] == "" || panel.Projects[host].Host != host {
 			return out, errors.New("未核准的網站")
 		}
+		st, err := openStore(cfg.State)
+		if err != nil {
+			return out, err
+		}
+		defer st.db.Close()
+		if !st.canRead(panel.Projects[host]) {
+			return out, errors.New("此網站已停用")
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		out.MCP.Report, e = publicReport(ctx, host, siteHTTP())
@@ -63,6 +72,17 @@ func siteAdmin(req adminRequest, cfg Settings, out adminResult) (adminResult, er
 		return out, nil
 	default:
 		return out, errors.New("未知 MCP 操作")
+	}
+	// Never revive a previous publishing grant after an unbind or channel change.
+	if previous.Host != "" && previous != panel.Projects[host] {
+		st, err := openStore(cfg.State)
+		if err != nil {
+			return out, err
+		}
+		defer st.db.Close()
+		if _, err = st.db.Exec("UPDATE controls SET revision=revision+1,policy=json_set(policy,'$.Mode','off','$.Roles',json('[]')) WHERE name=?", host); err != nil {
+			return out, err
+		}
 	}
 	return out, saveDirectory(cfg.State, filepath.Join(cfg.State, "mcp-projects.json"), panel.Projects)
 }
@@ -217,7 +237,7 @@ func publicList(ctx context.Context, client *http.Client, host string, idx int) 
 	return out, nil
 }
 
-var mcpIdentity = &mcp.Implementation{Name: "jarvis-flow", Version: "0.9.0"}
+var mcpIdentity = &mcp.Implementation{Name: "jarvis-flow", Version: "0.10.0"}
 
 func publicServer(host string, client *http.Client) *mcp.Server {
 	server := mcp.NewServer(mcpIdentity, nil)

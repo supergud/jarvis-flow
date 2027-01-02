@@ -109,7 +109,7 @@ func (p proposal) card() (string, []d.MessageComponent) {
 		if time.Now().Unix()-p.created >= 900 {
 			return msg + "\n已過期，請重新建立。", []d.MessageComponent{}
 		}
-		msg += "\n僅提案人可在 15 分鐘內核准。"
+		msg += "\n草稿限提案人核准，寫入限擁有者或發布身分組。有效時間 15 分鐘。"
 		if p.state == "preview" {
 			add("accept", "核准草稿（不發布）", d.SuccessButton)
 		} else {
@@ -125,7 +125,7 @@ func (p proposal) card() (string, []d.MessageComponent) {
 	return msg, []d.MessageComponent{d.ActionsRow{Components: buttons}}
 }
 
-func previewTask(ctx context.Context, interaction *d.Interaction, owner bool, s *d.Session, st *Store, ch *d.Channel, user, host, goal string, reply func(string)) {
+func previewTask(ctx context.Context, interaction *d.Interaction, binding siteProject, s *d.Session, st *Store, ch *d.Channel, user, host, goal string, reply func(string)) {
 	parent := ch.ID
 	if ch.IsThread() {
 		parent = ch.ParentID
@@ -170,9 +170,10 @@ func previewTask(ctx context.Context, interaction *d.Interaction, owner bool, s 
 		return
 	}
 	p.product, _ = strconv.Atoi(m[0][1])
-	site := shop{host: host}
-	if owner {
-		site = shopFor(host)
+	site, e := st.siteShop(binding)
+	if e != nil {
+		reply("網站授權無法使用")
+		return
 	}
 	if site.auth != "" {
 		p.state = "pending"
@@ -187,7 +188,7 @@ func previewTask(ctx context.Context, interaction *d.Interaction, owner bool, s 
 		return
 	}
 	p.before = item.Short
-	p.after, p.source, e = draft(ctx, item, goal)
+	p.after, p.source, e = st.draft(ctx, item, goal)
 	if e != nil {
 		reply(e.Error())
 		return
@@ -237,17 +238,40 @@ func handleReview(ctx context.Context, s *d.Session, i *d.InteractionCreate, cfg
 		return
 	}
 	user := i.Member.User.ID
-	host, e := panel.taskHost(cfg, i.GuildID, ch.ParentID, user, i.Member.Roles)
+	publishing := parts[1] == "approve" || parts[1] == "restore"
+	lookup := user
+	if publishing {
+		lookup = cfg.Owner
+	}
+	host, e := panel.taskHost(cfg, i.GuildID, ch.ParentID, lookup, i.Member.Roles)
+	binding := panel.Projects[host]
+	if e != nil || host == "" || !st.canRead(binding) {
+		fail(stale.Error())
+		return
+	}
 	p := proposal{id: id, guild: i.GuildID, parent: ch.ParentID, thread: ch.ID, actor: user, host: host}
-	if e != nil || host == "" || p.load(st) != nil {
+	site := shop{host: host}
+	if publishing {
+		if !st.publisher(binding, user == cfg.Owner, i.Member.Roles) {
+			fail("缺少發布核准權限或網站為唯讀。")
+			return
+		}
+		if st.db.QueryRow("SELECT actor FROM proposals WHERE id=? AND guild=? AND parent=? AND thread=? AND host=?", id, i.GuildID, ch.ParentID, ch.ID, host).Scan(&p.actor) != nil {
+			fail(stale.Error())
+			return
+		}
+		site, e = st.siteShop(binding)
+		if e != nil || site.auth == "" || !st.publisher(binding, user == cfg.Owner, i.Member.Roles) {
+			fail(stale.Error())
+			return
+		}
+	}
+	if p.load(st) != nil {
 		fail(stale.Error())
 		return
 	}
-	if (parts[1] == "approve" || parts[1] == "restore") && user != cfg.Owner {
-		fail(stale.Error())
-		return
-	}
-	if e = p.act(ctx, st, shopFor(host), parts[1]); e != nil {
+	p.actor = user // Audit the actual reviewer; the stored proposal keeps its author.
+	if e = p.act(ctx, st, site, parts[1]); e != nil {
 		fail(e.Error())
 		return
 	}

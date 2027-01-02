@@ -68,7 +68,7 @@ func taskLabel(goal string) (string, bool) {
 	return label, true
 }
 
-func runSiteTask(ctx context.Context, interaction *d.Interaction, owner bool, s *d.Session, store *Store, ch *d.Channel, user, host string, data d.ApplicationCommandInteractionData, reply func(string)) {
+func runSiteTask(ctx context.Context, interaction *d.Interaction, binding siteProject, s *d.Session, store *Store, ch *d.Channel, user, host string, data d.ApplicationCommandInteractionData, reply func(string)) {
 	goal := ""
 	for _, opt := range data.Options {
 		if opt.Name == "goal" {
@@ -84,7 +84,7 @@ func runSiteTask(ctx context.Context, interaction *d.Interaction, owner bool, s 
 		label, ok = naturalQuery(goal)
 	}
 	if !ok {
-		previewTask(ctx, interaction, owner, s, store, ch, user, host, goal, reply)
+		previewTask(ctx, interaction, binding, s, store, ch, user, host, goal, reply)
 		return
 	}
 	title := label

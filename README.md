@@ -1,8 +1,18 @@
 # JARVIS Flow ｜ 賈維斯 AI 工作流
 
+## v0.10 AI 與網站授權管理中心
+
+管理員登入 `/admin/access-center`。伺服器升級前，在 JARVIS_MCP_DIR（預設 /etc/jarvis-mcp）建立 32 個隨機位元組的 vault.key，僅 root 和執行 Bot、管理橋接程式的服務帳號可讀。禁止覆蓋既有檔案。分開保管金鑰與 jarvis.sqlite 備份，遺失金鑰須重設憑證。請使用 HTTPS，停用除錯及請求內容紀錄。
+
+- 正式派工預設關閉。升級後在此重新輸入 Codex、Claude Code、文案 AI 及網站寫入憑證，舊版環境變數及 .write-auth 不自動匯入。原生 MCP 唯讀憑證不變。留空保留已存憑證。移除只停用本服務端的金鑰，還需到供應商撤銷。
+- 每個服務共用一份 UTC 月預算。例如預算 1000 美分，每次預留 25 美分，上限 30 次，最多執行 30 次。扣額後即使失敗也不退。輪替不重置。CLI 按代理啟動次數計，文案按請求計，實際帳單可能高於預留金額。舊版本機信任模式與獨立 CLI 測試不受此預算約束。
+- 先在 MCP 專案管理中心綁定，再選網站設定停用、唯讀或核准後寫入。唯讀可查詢及預覽，停用會拒絕網站任務及後台檢測。寫入需要另存 WordPress 使用者與專用應用程式密碼。擁有者及勾選的 Discord 身分組可核准和還原，同一人可提案及核准。查詢角色另行配置。調整綁定後重新確認權限。
+- 設定對下次操作生效。後台只顯示憑證儲存狀態，儲存不會向供應商驗證金鑰。請先用測試帳號和測試站驗證。
+
+
 > One Discord. Multiple AI Agents. One Workflow.
 
-**v0.9** 支援商品短描述預覽、核准與還原。 [MCP 專案管理中心](admin/README.md) 支援 WordPress + WooCommerce 唯讀查詢。網站綁定和程式碼專案各用獨立頻道。在網站主頻道輸入 `/site` 即可查看商品、文章與分類摘要，不需 AI 金鑰。
+**v0.10** 新增 [AI 與網站授權管理中心](admin/README.md)。 支援商品短描述預覽、核准與還原。 [MCP 專案管理中心](admin/README.md) 支援 WordPress + WooCommerce 唯讀查詢。網站綁定和程式碼專案各用獨立頻道。在網站主頻道輸入 `/site` 即可查看商品、文章與分類摘要，不需 AI 金鑰。
 
 ## 第三階段隔離測試
 
@@ -12,7 +22,7 @@
 
 從含有 config.json 的服務工作目錄執行已編譯的 Go 測試程式，傳入 `-test.run TestGitHubSandboxHandoff -test.v`。設定 `JARVIS_HANDOFF_TEST=fixture` 使用真實 GitHub App 讀取 main 和斷網的腳本代理。設定 `live` 才會付費呼叫兩個模型。兩種模式都使用臨時工作目錄，不推送、不發送 Discord 訊息。若 systemd 使用 PrivateTmp，TMPDIR 必須指向 Docker 也可見的私有目錄。
 
-Windows 可執行 `scripts/set-demo-keys.ps1 -Target demo`，以 SSH 將兩把獨立測試金鑰存入主機 /etc/jarvis。由 systemd 服務載入以下設定並重新啟動。切勿把私鑰加入 Git 或 Laravel 表單。
+以下金鑰載入方式只適用獨立交接測試。Windows 可執行 `scripts/set-demo-keys.ps1 -Target demo`，以 SSH 將兩把獨立測試金鑰存入主機 /etc/jarvis。由 systemd 服務載入以下設定並重新啟動。切勿把私鑰加入 Git。
 
 ```ini
 [Service]
@@ -110,7 +120,7 @@ PowerShell 設定 `$env:JARVIS_DOCKER_TEST="1"` 後執行 `go test -count=1 -v .
 
 - 在網站頻道輸入 `/task goal:店裡有哪些商品分類`。本機以中文字元雙連詞和最近鄰分類辨識查詢，不傳給外部模型。
 - `/task goal:商品 #57 短描述改成「新文案」` 直接預覽。一次限一個已發布商品的短描述首段，僅接受純文字段落，原欄位與新版各限 650 字。預覽對頻道成員可見。
-- `/task goal:請幫商品 #57 改寫短描述，語氣親切` 需另啟用生成式 AI。在 Bot 服務用 systemd LoadCredential 提供 JARVIS_COPY_KEY，環境變數 JARVIS_COPY_MODEL 指定支援 Chat Completions 的模型。需求、商品名稱及原首段會送到 OpenAI 並產生費用。不要在需求輸入機密。模型只產生文案，無工具或發布權。
-- 15 分鐘內由提案人按核准或取消。預設核准只留存草稿。僅設定的 Discord Owner 且主機另有憑證時，才顯示「核准並寫入網站」。已核准的唯讀草稿不能事後發布。
-- 寫入走 WooCommerce REST wc/v3，不沿用原生 MCP 帳密。在主機 MCP 設定目錄另設 `<host>.write-auth`（僅 Bot 可讀，內容為 HTTPS Basic 的 base64 使用者名稱與應用程式密碼組合）。先在測試站驗證 GET/PUT products/{id} 與 edit context，限制帳號權限。撤走檔案即停用。切勿提交憑證。
+- `/task goal:請幫商品 #57 改寫短描述，語氣親切` 需另啟用生成式 AI。在授權管理中心填入支援 Chat Completions 的模型 ID。需求、商品名稱及原首段會送到 OpenAI 並產生費用。
+- 15 分鐘內由提案人核准唯讀草稿或取消。開啟寫入後由擁有者或發布身分組核准。已核准的唯讀草稿不能事後發布。
+- 寫入走 WooCommerce REST wc/v3，使用專用帳號，需 GET/PUT products/{id} 與 edit context 權限。先在測試站確認權限。
 - 在原串輸入 `/task goal:修改紀錄` 列出自己的最近十筆，再輸入 `/task goal:修改紀錄 1` 看指定提案。成功寫入後按「還原為上方原文」。核准與還原會先比對完整欄位，外部並行寫入仍可能在讀寫間發生。結果不明時先人工核對，不自動重送。原文、新文及操作紀錄保存在主機 jarvis.sqlite，請保護資料庫與備份。

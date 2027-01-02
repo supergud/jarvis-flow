@@ -12,6 +12,7 @@ import (
 
 // Local, one-shot management commands. The web process needs no bot token or Docker socket.
 type adminRequest struct {
+	Control                              controlInput
 	Site                                 siteProject
 	Guild, Parent, Name                  string
 	Owner                                string
@@ -28,10 +29,11 @@ type eventRow struct {
 	At, Actor, Scope, Action string
 }
 type adminResult struct {
-	MCP                   *sitePanel        `json:",omitempty"`
-	Channel               string            `json:",omitempty"`
-	GitHub                *githubCatalog    `json:",omitempty"`
-	Directory             *discordDirectory `json:",omitempty"`
+	Controls              map[string]controlView `json:",omitempty"`
+	MCP                   *sitePanel             `json:",omitempty"`
+	Channel               string                 `json:",omitempty"`
+	GitHub                *githubCatalog         `json:",omitempty"`
+	Directory             *discordDirectory      `json:",omitempty"`
 	Projects              []Project
 	Legacy                bool
 	Version, Owner, State string
@@ -68,6 +70,9 @@ func adminCommand(file string, input io.Reader) (adminResult, error) {
 	out.Owner = cfg.Owner
 	out.State = cfg.State
 	out.Projects = cfg.Projects
+	if strings.HasPrefix(req.Command, "control-") {
+		return controlAdmin(req, cfg, out)
+	}
 	if strings.HasPrefix(req.Command, "mcp-") {
 		return siteAdmin(req, cfg, out)
 	}

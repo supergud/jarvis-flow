@@ -9,8 +9,7 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"os"
-	"path/filepath"
+
 	"regexp"
 	"strconv"
 	"strings"
@@ -73,11 +72,6 @@ type productCopy struct {
 }
 type shop struct{ host, auth string }
 
-func shopFor(host string) shop {
-	b, _ := os.ReadFile(filepath.Join(siteDir(), host+".write-auth"))
-	return shop{host, strings.TrimSpace(string(b))}
-}
-
 var shopError = errors.New("無法確認商品內容或網站授權，請檢查商品 ID 和權限。")
 
 func (s shop) product(ctx context.Context, id int, replace *string) (productCopy, error) {
@@ -122,11 +116,10 @@ var explicitText = regexp.MustCompile(`(?:改成|改為|換成|設為)[：:]?\s*
 var intro = regexp.MustCompile(`^<p>([^<>]+)</p>`)
 var copyField = regexp.MustCompile("短描述|短說明|簡介|短敘述")
 
-func generate(ctx context.Context, name, old, goal string) (string, error) {
-	key, e := agentKey("JARVIS_COPY_KEY")
-	model := os.Getenv("JARVIS_COPY_MODEL")
-	if e != nil || model == "" {
-		return "", errors.New("未啟用生成式改寫。可直接指定：商品 #57 短描述改成「新文案」。")
+func (st *Store) generate(ctx context.Context, name, old, goal string) (string, error) {
+	key, model, e := st.ai(copyKey, true)
+	if e != nil {
+		return "", e
 	}
 	payload, _ := json.Marshal(map[string]string{"product": name, "current": old, "goal": goal})
 	raw, _ := json.Marshal(map[string]any{"model": model, "max_completion_tokens": 512, "messages": []map[string]string{
@@ -156,7 +149,7 @@ func generate(ctx context.Context, name, old, goal string) (string, error) {
 	return strings.TrimSpace(ans.Choices[0].Message.Content), nil
 }
 
-func draft(ctx context.Context, p productCopy, goal string) (string, string, error) {
+func (st *Store) draft(ctx context.Context, p productCopy, goal string) (string, string, error) {
 	old := intro.FindStringSubmatch(p.Short)
 	if old == nil {
 		return "", "", errors.New("目前僅支援首段為純文字段落的商品短描述。")
@@ -167,7 +160,7 @@ func draft(ctx context.Context, p productCopy, goal string) (string, string, err
 	} else {
 		source = "AI 草稿"
 		var e error
-		text, e = generate(ctx, p.Name, html.UnescapeString(old[1]), goal)
+		text, e = st.generate(ctx, p.Name, html.UnescapeString(old[1]), goal)
 		if e != nil {
 			return "", "", e
 		}

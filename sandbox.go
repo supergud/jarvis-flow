@@ -184,7 +184,7 @@ func agentKey(name string) (string, error) {
 	return key, nil
 }
 
-func restrictedEdit(c Config) agentFunc {
+func restrictedEdit(c Config, stores ...*Store) agentFunc {
 	return func(ctx context.Context, tree, name, prompt string) error {
 		return isolated(ctx, c, tree, false, func(dir string) error {
 			args := dockerArgs(dir, c.AgentImage, false)
@@ -194,7 +194,13 @@ func restrictedEdit(c Config) agentFunc {
 				key = "ANTHROPIC_API_KEY"
 				cli = []string{"claude", "-p", "--permission-mode", "acceptEdits", "--tools", "Read,Edit,Write,Glob,Grep"}
 			}
-			value, err := agentKey(key)
+			var value string
+			var err error
+			if len(stores) > 0 {
+				value, _, err = stores[0].ai(key, true)
+			} else {
+				value, err = agentKey(key)
+			}
 			if err != nil {
 				return err
 			}

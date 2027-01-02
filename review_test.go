@@ -103,23 +103,24 @@ func TestCopyAI(t *testing.T) {
 		}
 	}
 	p := productCopy{57, "南瓜子", "<p>原文</p>\n<p>聲明</p>", "publish"}
-	got, _, e := draft(t.Context(), p, "商品 #57 短描述改成「南瓜子脆片，適合泡茶時分享。」")
+	st, _ := reviewStore(t)
+	got, _, e := st.draft(t.Context(), p, "商品 #57 短描述改成「南瓜子脆片，適合泡茶時分享。」")
 	if e != nil || got != "<p>南瓜子脆片，適合泡茶時分享。</p>\n<p>聲明</p>" {
 		t.Fatal(got, e)
 	}
 	t.Setenv("CREDENTIALS_DIRECTORY", t.TempDir())
-	t.Setenv("JARVIS_COPY_KEY", "test")
+	configureAI(t, st)
 	t.Setenv("JARVIS_COPY_MODEL", "mock")
 	orig := http.DefaultTransport
 	defer func() { http.DefaultTransport = orig }()
 	http.DefaultTransport = directoryTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
-		if strings.Contains(string(b), "聲明") || r.URL.Host != "api.openai.com" || r.Header.Get("Authorization") != "Bearer test" {
+		if strings.Contains(string(b), "聲明") || r.URL.Host != "api.openai.com" || r.Header.Get("Authorization") != "Bearer test-key-value" {
 			t.Fatal("data boundary")
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"choices":[{"message":{"content":"新版"},"finish_reason":"stop"}]}`))}, nil
 	})
-	got, _, e = draft(t.Context(), p, "幫商品 #57 改寫短描述")
+	got, _, e = st.draft(t.Context(), p, "幫商品 #57 改寫短描述")
 	if e != nil || got != "<p>新版</p>\n<p>聲明</p>" {
 		t.Fatal(got, e)
 	}

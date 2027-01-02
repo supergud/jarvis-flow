@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Filament\Pages\Activity;
+use App\Filament\Pages\AccessCenter;
 use App\Filament\Pages\Isolation;
 use App\Filament\Pages\Memory;
 use App\Filament\Pages\McpProjects;
@@ -29,7 +30,7 @@ class AdminPanelProvider extends PanelProvider
         return $panel->default()->id('admin')->path('admin')->login()
             ->brandName('JARVIS Flow')
             ->colors(['primary' => Color::Teal])
-            ->pages([Overview::class, Projects::class, McpProjects::class, Isolation::class, Memory::class, Activity::class])
+            ->pages([Overview::class, Projects::class, McpProjects::class, AccessCenter::class, Isolation::class, Memory::class, Activity::class])
             ->middleware([
                 EncryptCookies::class, AddQueuedCookiesToResponse::class, StartSession::class,
                 AuthenticateSession::class, ShareErrorsFromSession::class, ValidateCsrfToken::class,

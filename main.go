@@ -117,7 +117,7 @@ func main() {
 				return
 			}
 			host := panel.resolve(i.GuildID, i.ChannelID, i.Member.Roles, user == settings.Owner)
-			if host == "" {
+			if host == "" || !store.canRead(panel.Projects[host]) {
 				reply("請在已授權的網站主頻道使用 /site")
 				return
 			}
@@ -151,7 +151,11 @@ func main() {
 				return
 			}
 			if host != "" {
-				runSiteTask(ctx, i.Interaction, user == settings.Owner, s, store, ch, user, host, data, reply)
+				if !store.canRead(panel.Projects[host]) {
+					reply("此網站已停用，請聯絡管理員。")
+					return
+				}
+				runSiteTask(ctx, i.Interaction, panel.Projects[host], s, store, ch, user, host, data, reply)
 				return
 			}
 		}
@@ -234,8 +238,8 @@ func main() {
 		}
 		if !settings.legacy {
 			for _, key := range []string{"CODEX_API_KEY", "ANTHROPIC_API_KEY"} {
-				if _, err := agentKey(key); err != nil {
-					reply("AI 憑證尚未設定完成，本次未建立任務。")
+				if _, _, err := store.ai(key, false); err != nil {
+					reply(err.Error() + "，本次未建立任務。")
 					return
 				}
 			}
@@ -260,7 +264,7 @@ func main() {
 		}
 		editor := agentFunc(edit)
 		if !settings.legacy {
-			editor = restrictedEdit(c)
+			editor = restrictedEdit(c, store)
 		}
 		reply("已收到，執行結果會貼在 <#" + ch.ID + ">。")
 		post := func(msg string) {

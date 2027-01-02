@@ -3,7 +3,7 @@
         <x-slot name="afterHeader">
             <x-filament::button color="gray" wire:click="refreshSites">重新讀取清單</x-filament::button>
         </x-slot>
-        <p>/task 自動開串，查詢與商品短描述預覽對頻道成員可見。僅擁有者可使用另行授權的寫入與還原。/site 僅自己可見。限指定身分組與已設定的擁有者。</p>
+        <p>/task 自動開串，查詢與商品短描述預覽對頻道成員可見。寫入與還原須在 AI 與網站授權管理中心另行開啟。/site 僅自己可見。限指定身分組與已設定的擁有者。</p>
         @if(!$sites)
             <p>尚未核准網站，請在主機的 sites.json 加入網站網域及名稱。</p>
         @else
