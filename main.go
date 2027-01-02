@@ -87,6 +87,10 @@ func main() {
 	}
 	s.Identify.Intents = d.IntentsGuilds
 	s.AddHandler(func(s *d.Session, i *d.InteractionCreate) {
+		if i.Type == d.InteractionMessageComponent && strings.HasPrefix(i.MessageComponentData().CustomID, "jf9:") {
+			handleReview(ctx, s, i, settings, store)
+			return
+		}
 		if i.Type != d.InteractionApplicationCommand || !slices.Contains([]string{"task", "note", "memory", "flashmemory", "whoami", "site"}, i.ApplicationCommandData().Name) {
 			return
 		}
@@ -147,7 +151,7 @@ func main() {
 				return
 			}
 			if host != "" {
-				runSiteTask(ctx, s, store, ch, user, host, data, reply)
+				runSiteTask(ctx, i.Interaction, user == settings.Owner, s, store, ch, user, host, data, reply)
 				return
 			}
 		}

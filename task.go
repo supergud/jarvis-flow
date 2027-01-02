@@ -68,7 +68,7 @@ func taskLabel(goal string) (string, bool) {
 	return label, true
 }
 
-func runSiteTask(ctx context.Context, s *d.Session, store *Store, ch *d.Channel, user, host string, data d.ApplicationCommandInteractionData, reply func(string)) {
+func runSiteTask(ctx context.Context, interaction *d.Interaction, owner bool, s *d.Session, store *Store, ch *d.Channel, user, host string, data d.ApplicationCommandInteractionData, reply func(string)) {
 	goal := ""
 	for _, opt := range data.Options {
 		if opt.Name == "goal" {
@@ -76,8 +76,15 @@ func runSiteTask(ctx context.Context, s *d.Session, store *Store, ch *d.Channel,
 		}
 	}
 	label, ok := taskLabel(goal)
-	if !ok || secret.MatchString(goal) {
-		reply("網站目前只支援唯讀清單與統計。請試「列出商品分類」、「查詢商品」、「列出文章」或「網站概況」。每類最多顯示 5 筆，未修改網站。")
+	if !safeEntry(goal) {
+		reply("請輸入不含憑證的需求，最多 300 字。")
+		return
+	}
+	if !ok {
+		label, ok = naturalQuery(goal)
+	}
+	if !ok {
+		previewTask(ctx, interaction, owner, s, store, ch, user, host, goal, reply)
 		return
 	}
 	title := label

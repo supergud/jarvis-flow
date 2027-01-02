@@ -3,7 +3,7 @@
         <x-slot name="afterHeader">
             <x-filament::button color="gray" wire:click="refreshSites">重新讀取清單</x-filament::button>
         </x-slot>
-        <p>唯讀模式 · /task goal:列出商品分類 會自動開串，頻道成員可見。/site 僅自己可見。限指定身分組與已設定的擁有者。</p>
+        <p>/task 自動開串，查詢與商品短描述預覽對頻道成員可見。僅擁有者可使用另行授權的寫入與還原。/site 僅自己可見。限指定身分組與已設定的擁有者。</p>
         @if(!$sites)
             <p>尚未核准網站，請在主機的 sites.json 加入網站網域及名稱。</p>
         @else
