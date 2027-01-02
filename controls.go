@@ -23,10 +23,11 @@ var unavailable = errors.New("AI 尚未啟用或無法讀取金鑰")
 var overBudget = errors.New("本月 AI 預算或執行次數不足，已停止派工")
 
 type controlPolicy struct {
-	Mode, Model       string
-	Roles             []string
-	Limit, Cost, Runs int
-	Binding           siteProject
+	DisablePlanner, URLWrites bool
+	Mode, Model               string
+	Roles                     []string
+	Limit, Cost, Runs         int
+	Binding                   siteProject
 }
 type controlInput struct {
 	Name, Secret, Username string
@@ -111,6 +112,9 @@ func (s *Store) saveControl(in controlInput, actor string, panel *sitePanel, dir
 		binding, ok := panel.Projects[name]
 		if !ok || binding.Host != name || panel.Sites[name] == "" || binding != p.Binding || !slices.Contains([]string{"off", "read", "write"}, p.Mode) {
 			return badControl
+		}
+		if p.Mode != "write" || p.DisablePlanner {
+			p.URLWrites = false
 		}
 		p.Limit, p.Cost, p.Runs, p.Model = 0, 0, 0, ""
 		for _, id := range p.Roles {

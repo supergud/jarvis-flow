@@ -78,6 +78,10 @@ func main() {
 		log.Fatal(e)
 	}
 	defer store.db.Close()
+	// Only the Bot owns URL execution. Never replay interrupted changes on startup.
+	if _, e = store.db.Exec("UPDATE url_plans SET state=CASE WHEN state='checking' THEN 'conflict' ELSE 'unknown' END WHERE state IN ('checking','applying','restoring')"); e != nil {
+		log.Fatal(e)
+	}
 	programs := []string{binary("git"), binary("docker")}
 	if os.Getenv("JARVIS_WORKER_SOCKET") != "" {
 		if settings.legacy {
@@ -96,6 +100,10 @@ func main() {
 	}
 	s.Identify.Intents = d.IntentsGuilds
 	s.AddHandler(func(s *d.Session, i *d.InteractionCreate) {
+		if i.Type == d.InteractionMessageComponent && strings.HasPrefix(i.MessageComponentData().CustomID, "jf12:") {
+			reviewURL(ctx, s, i, settings, store)
+			return
+		}
 		if i.Type == d.InteractionMessageComponent && strings.HasPrefix(i.MessageComponentData().CustomID, "jf9:") {
 			handleReview(ctx, s, i, settings, store)
 			return
@@ -349,7 +357,7 @@ func main() {
 		if _, err := s.ApplicationCommandCreate(s.State.User.ID, guild, &d.ApplicationCommand{Name: "site", Description: "唯讀查詢此頻道綁定的網站商品、文章及分類"}); err != nil {
 			log.Print("無法註冊 site 指令：", err)
 		}
-		_, e = s.ApplicationCommandCreate(s.State.User.ID, guild, &d.ApplicationCommand{Name: "task", Description: "依頻道開啟 Git 開發或 MCP 唯讀任務，主頻道自動開串", Options: []*d.ApplicationCommandOption{
+		_, e = s.ApplicationCommandCreate(s.State.User.ID, guild, &d.ApplicationCommand{Name: "task", Description: "依頻道規劃 Git 或 MCP 任務，支援網址預覽與核准", Options: []*d.ApplicationCommandOption{
 			{Type: d.ApplicationCommandOptionString, Name: "goal", Description: "需求與驗收條件", Required: true},
 			{Type: d.ApplicationCommandOptionString, Name: "first", Description: "僅 Git 專案適用，先執行的工具（預設 Codex）", Choices: []*d.ApplicationCommandOptionChoice{{Name: "Codex", Value: "codex"}, {Name: "Claude Code", Value: "claude"}}},
 		}})

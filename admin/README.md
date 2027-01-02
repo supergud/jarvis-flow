@@ -1,4 +1,6 @@
-# JARVIS Flow v0.11 管理後台
+# JARVIS Flow v0.12 管理後台
+
+**v0.12** [AI 任務規劃、MCP 工具調度與商品網址預覽](../wordpress/README.md) · `/task goal:規劃全站商品網址 SEO、AIO、GEO 優化，列出新舊網址對照表`。預設不授予網址寫入。
 
 **v0.11** [三帳號部署、驗證器與用量說明](../deploy/README.md)。新版文案 API 明確拒絕時自動退回預扣。
 

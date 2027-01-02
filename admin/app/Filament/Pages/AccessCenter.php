@@ -32,6 +32,8 @@ class AccessCenter extends Page
     public int $cost = 0;
     public int $runs = 0;
     public array $roles = [];
+    public bool $planner = true;
+    public bool $urlWrites = false;
 
     public static function canAccess(): bool
     {
@@ -75,6 +77,8 @@ class AccessCenter extends Page
         $this->runs = $p['Runs'];
         $this->model = $p['Model'];
         $this->roles = $p['Roles'] ?? [];
+        $this->planner = ! $p['DisablePlanner'];
+        $this->urlWrites = $p['URLWrites'];
         $this->username = '';
         $this->generation++;
         $this->resetValidation();
@@ -106,6 +110,8 @@ class AccessCenter extends Page
                 'Policy' => [
                     'Mode' => $remove ? 'off' : $this->mode,
                     'Roles' => array_values($this->roles),
+                    'DisablePlanner' => ! $this->planner,
+                    'URLWrites' => $this->urlWrites,
                     'Binding' => $current['Policy']['Binding'],
                     'Limit' => $this->budget, 'Cost' => $this->cost,
                     'Runs' => $this->runs, 'Model' => trim($this->model),

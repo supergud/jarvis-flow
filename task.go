@@ -80,6 +80,23 @@ func runSiteTask(ctx context.Context, interaction *d.Interaction, binding sitePr
 		reply("請輸入不含憑證的需求，最多 300 字。")
 		return
 	}
+	if strings.TrimSpace(goal) == "網址紀錄" {
+		p, e := loadURL(store, binding, ch.ID, 0)
+		if e != nil {
+			reply("請在有網址提案的討論串內查詢。")
+			return
+		}
+		if sendURL(s, p) != nil {
+			reply("無法重送提案。")
+			return
+		}
+		reply("已重送本串最新網址提案。")
+		return
+	}
+	if urlIntent.MatchString(goal) || (!ok && planningIntent.MatchString(goal) && !productGoal.MatchString(goal)) {
+		runPlan(ctx, s, store, binding, ch, user, goal, reply)
+		return
+	}
 	if !ok {
 		label, ok = naturalQuery(goal)
 	}

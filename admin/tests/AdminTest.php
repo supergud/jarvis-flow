@@ -97,6 +97,10 @@ class AdminTest extends TestCase
             $this->get('/admin/access-center')->assertOk()->assertSee('shop.example.org');
             $access = Livewire::test(\App\Filament\Pages\AccessCenter::class)
                 ->call('choose', $site)->assertSet('mode', 'read')
+                ->assertSet('planner', true)->assertSet('urlWrites', false)
+                ->set('planner', false)->set('urlWrites', true)->call('save')
+                ->assertSet('urlWrites', false)->assertSet('planner', false)
+                ->set('planner', true)
                 ->set('roles', [$role])->call('save')->assertHasNoErrors()
                 ->set('mode', 'write')->call('save')->assertHasErrors(['bridge'])
                 ->call('choose', 'JARVIS_COPY_KEY')

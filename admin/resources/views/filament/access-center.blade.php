@@ -78,6 +78,12 @@
                 @endif
                 <p>例如每月 1000 美分、每次預留 25 美分，最多 40 次。啟用時三項均須大於零。每次啟動前扣額，CLI 啟動後失敗不退。額度跨專案共用，非供應商帳單或實際費用上限。</p>
             @else
+                <fieldset style="display:grid;gap:.75rem">
+                    <legend>頻道 MCP 工具權限</legend>
+                    <label><input type="checkbox" wire:model="planner" /> AI 任務規劃、商品網址清單、頁面檢查及轉址預覽</label>
+                    <label><input type="checkbox" wire:model="urlWrites" /> 允許核准後套用及還原網址（限可寫模式，需專用外掛及權限）</label>
+                    <p>規劃使用網站文案 AI 額度。只有新建立的可寫提案才能執行。切回唯讀會關閉網址寫入。</p>
+                </fieldset>
                 <fieldset>
                     <legend style="font-weight:600;margin-bottom:0.5rem">可核准發布及還原的 Discord 身分組</legend>
                     <div style="{{ $grid }}">

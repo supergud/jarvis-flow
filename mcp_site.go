@@ -237,7 +237,7 @@ func publicList(ctx context.Context, client *http.Client, host string, idx int) 
 	return out, nil
 }
 
-var mcpIdentity = &mcp.Implementation{Name: "jarvis-flow", Version: "0.11.0"}
+var mcpIdentity = &mcp.Implementation{Name: "jarvis-flow", Version: "0.12.0"}
 
 func publicServer(host string, client *http.Client) *mcp.Server {
 	server := mcp.NewServer(mcpIdentity, nil)
