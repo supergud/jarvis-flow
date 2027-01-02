@@ -35,9 +35,10 @@ type controlInput struct {
 	Policy                 controlPolicy
 }
 type controlView struct {
-	Revision, Spent, Used int
-	Policy                controlPolicy
-	Stored                bool
+	Revision, Spent, Used                        int
+	InputTokens, OutputTokens, NanoUSD, Unpriced int64
+	Policy                                       controlPolicy
+	Stored                                       bool
 }
 
 func vault() (cipher.AEAD, error) {
@@ -152,7 +153,17 @@ func (s *Store) saveControl(in controlInput, actor string, panel *sitePanel, dir
 	if n, _ := r.RowsAffected(); n != 1 {
 		return badControl
 	}
-	if _, e = tx.Exec("INSERT INTO audit(actor,scope,action) VALUES(?,?,?)", actor, name, "control:"+p.Mode); e != nil {
+	action := "control:" + p.Mode
+	if in.Remove {
+		action += ":removed"
+	} else if in.Secret != "" {
+		if v.Stored {
+			action += ":rotated"
+		} else {
+			action += ":created"
+		}
+	}
+	if _, e = tx.Exec("INSERT INTO audit(actor,scope,action) VALUES(?,?,?)", actor, name, action); e != nil {
 		return badControl
 	}
 	return tx.Commit()
@@ -175,6 +186,13 @@ func controlAdmin(req adminRequest, cfg Settings, out adminResult) (adminResult,
 	switch req.Command {
 	case "control-save":
 		if e = s.saveControl(req.Control, req.Actor, panel, out.Directory); e != nil {
+			return out, e
+		}
+	case "control-probe":
+		if e = s.probe(req.Control.Name); e != nil {
+			return out, e
+		}
+		if e = s.audit(req.Actor, req.Control.Name, "api:probe"); e != nil {
 			return out, e
 		}
 	case "control-list":
@@ -204,6 +222,12 @@ func controlAdmin(req adminRequest, cfg Settings, out adminResult) (adminResult,
 		if e != nil && e != sql.ErrNoRows {
 			return out, badControl
 		}
+		if name == copyKey {
+			e = s.db.QueryRow("SELECT coalesce(sum(input),0),coalesce(sum(output),0),coalesce(sum(nanousd),0),count(*)-count(nanousd) FROM generation_usage WHERE month=?", monthUTC()).Scan(&v.InputTokens, &v.OutputTokens, &v.NanoUSD, &v.Unpriced)
+			if e != nil {
+				return out, badControl
+			}
+		}
 		out.Controls[name] = v
 	}
 	return out, nil
@@ -232,7 +256,11 @@ func (s *Store) siteShop(b siteProject) (shop, error) {
 }
 
 func (s *Store) ai(name string, reserve bool) (string, string, error) {
+	return s.authorizeAI(name, reserve, &reservation{})
+}
+func (s *Store) authorizeAI(name string, reserve bool, ticket *reservation) (string, string, error) {
 	v, key, e := s.control(name)
+	ticket.month, ticket.cost = monthUTC(), v.Policy.Cost
 	if e != nil || !slices.Contains(providers, name) || v.Policy.Mode != "on" {
 		return "", "", unavailable
 	}
@@ -246,7 +274,7 @@ func (s *Store) ai(name string, reserve bool) (string, string, error) {
 	}
 	if !reserve {
 		var runs, cents int
-		e = s.db.QueryRow("SELECT runs,cents FROM allowance WHERE name=? AND month=?", name, monthUTC()).Scan(&runs, &cents)
+		e = s.db.QueryRow("SELECT runs,cents FROM allowance WHERE name=? AND month=?", name, ticket.month).Scan(&runs, &cents)
 		if e != nil && e != sql.ErrNoRows || runs >= p.Runs || cents+p.Cost > p.Limit {
 			return "", "", overBudget
 		}
@@ -255,7 +283,7 @@ func (s *Store) ai(name string, reserve bool) (string, string, error) {
 		r, e := s.db.Exec(`INSERT INTO allowance(name,month,runs,cents)
 SELECT ?,?,1,? WHERE EXISTS(SELECT 1 FROM controls WHERE name=? AND revision=?)
 ON CONFLICT(name,month) DO UPDATE SET runs=runs+1,cents=cents+excluded.cents
-WHERE runs<? AND cents+excluded.cents<=?`, name, monthUTC(), p.Cost, name, v.Revision, p.Runs, p.Limit)
+WHERE runs<? AND cents+excluded.cents<=?`, name, ticket.month, p.Cost, name, v.Revision, p.Runs, p.Limit)
 		if e != nil {
 			return "", "", overBudget
 		}

@@ -1,5 +1,7 @@
 # JARVIS Flow ｜ 賈維斯 AI 工作流
 
+**v0.11** [三帳號部署、驗證器與用量說明](deploy/README.md)。新版文案 API 明確拒絕時自動退回預扣。
+
 ## v0.10 AI 與網站授權管理中心
 
 管理員登入 `/admin/access-center`。伺服器升級前，在 JARVIS_MCP_DIR（預設 /etc/jarvis-mcp）建立 32 個隨機位元組的 vault.key，僅 root 和執行 Bot、管理橋接程式的服務帳號可讀。禁止覆蓋既有檔案。分開保管金鑰與 jarvis.sqlite 備份，遺失金鑰須重設憑證。請使用 HTTPS，停用除錯及請求內容紀錄。

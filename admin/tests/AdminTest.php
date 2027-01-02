@@ -56,6 +56,20 @@ class AdminTest extends TestCase
         $this->actingAs($user);
     }
 
+    public function test_enrollment_and_encrypted_totp_storage(): void
+    {
+        $this->login();
+        $this->get('/admin/profile')->assertOk();
+        $user = auth()->user();
+        $user->saveAppAuthenticationSecret('TESTSECRET');
+        $user->saveAppAuthenticationRecoveryCodes(['dummy-recovery-code']);
+        $this->assertNotSame('TESTSECRET', $user->getRawOriginal('app_authentication_secret'));
+        $this->assertStringNotContainsString('dummy-recovery-code', $user->getRawOriginal('app_authentication_recovery_codes'));
+        $this->assertArrayNotHasKey('app_authentication_secret', $user->toArray());
+        $this->assertSame('TESTSECRET', $user->fresh()->getAppAuthenticationSecret());
+        $this->assertSame(['dummy-recovery-code'], $user->fresh()->getAppAuthenticationRecoveryCodes());
+    }
+
     public function test_mcp_channel_binding(): void
     {
         $this->login();

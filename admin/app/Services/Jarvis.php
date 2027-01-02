@@ -14,6 +14,34 @@ final class Jarvis
     {
         $process = new Process([config('jarvis.binary'), 'admin', config('jarvis.config')]);
         $request = ['Command' => $command, 'Actor' => 'web/'.auth()->id()] + $data;
+        if ($socket = config('jarvis.socket')) {
+            $stream = @stream_socket_client('unix://'.$socket, $errno, $error, 3);
+            $failure = static fn () => ValidationException::withMessages(['bridge' => '無法連線至授權服務，請稍後重試。']);
+            if (! $stream) {
+                throw $failure();
+            }
+            try {
+                stream_set_timeout($stream, 22);
+                $body = json_encode($request, JSON_THROW_ON_ERROR)."\n";
+                while ($body !== '') {
+                    $size = fwrite($stream, $body);
+                    if (! $size) {
+                        throw $failure();
+                    }
+                    $body = substr($body, $size);
+                }
+                $result = json_decode(stream_get_contents($stream, 8 * 1024 * 1024), true);
+                if (! is_array($result)) {
+                    throw $failure();
+                }
+                if (isset($result['failure'])) {
+                    throw ValidationException::withMessages(['bridge' => $result['failure']]);
+                }
+                return $result;
+            } finally {
+                fclose($stream);
+            }
+        }
         $process->setInput(json_encode($request, JSON_THROW_ON_ERROR));
         $process->setTimeout(20);
         $process->run();
@@ -29,6 +57,11 @@ final class Jarvis
 
     public function saveProjects(array $projects, string $version, string $owner): void
     {
+        if (config('jarvis.socket')) {
+            $this->call('save-projects', ['Projects' => array_values($projects), 'Version' => $version, 'Owner' => $owner]);
+            Log::notice('Projects updated', ['actor' => auth()->id(), 'previous' => $version]);
+            return;
+        }
         $file = config('jarvis.config');
         $lock = fopen($file.'.lock', 'c');
         try {

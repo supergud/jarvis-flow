@@ -1,0 +1,11 @@
+[Unit]
+Description=JARVIS worker local interface
+
+[Socket]
+ListenStream=/run/jarvis-worker.sock
+SocketUser=jarvis
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

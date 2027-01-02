@@ -158,7 +158,7 @@ func isolated(ctx context.Context, c Config, tree string, testing bool, run func
 	return nil
 }
 func dockerArgs(dir, image string, testing bool) []string {
-	args := []string{binary("docker"), "run", "--rm", "-i", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=256", "--memory=2g", "--mount", "type=bind,source=" + dir + ",target=/workspace", "-w", "/workspace", "-e", "HOME=/home/agent", "--tmpfs", "/home/agent:rw,exec,nosuid,nodev,size=128m"}
+	args := []string{binary("docker"), "run", "--pull=never", "--rm", "-i", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=256", "--memory=2g", "--mount", "type=bind,source=" + dir + ",target=/workspace", "-w", "/workspace", "-e", "HOME=/home/agent", "--tmpfs", "/home/agent:rw,exec,nosuid,nodev,size=128m"}
 	args = append(args, "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m")
 	if testing {
 		args = append(args, "--network=none")
@@ -187,7 +187,7 @@ func agentKey(name string) (string, error) {
 func restrictedEdit(c Config, stores ...*Store) agentFunc {
 	return func(ctx context.Context, tree, name, prompt string) error {
 		return isolated(ctx, c, tree, false, func(dir string) error {
-			args := dockerArgs(dir, c.AgentImage, false)
+			args := []string{}
 			key := "CODEX_API_KEY"
 			cli := []string{"codex", "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "workspace-write", "-"}
 			if name == "claude" {
@@ -206,7 +206,7 @@ func restrictedEdit(c Config, stores ...*Store) agentFunc {
 			}
 			// The shell consumes one line. The CLI receives only the remaining prompt.
 			args = append(args, "sh", "-ec", `IFS= read -r `+key+`; export `+key+`; exec "$@"`, "jarvis")
-			r, e := command(ctx, dir, value+"\n"+prompt, append(args, cli...)...)
+			r, e := containerRun(ctx, dir, c.AgentImage, false, true, value+"\n"+prompt, append(args, cli...)...)
 			if e != nil {
 				return fmt.Errorf("%s 容器執行失敗", name)
 			}
@@ -223,7 +223,7 @@ func runTests(ctx context.Context, c Config, tree string) (r *process.Result, er
 	}
 	err = isolated(ctx, c, tree, true, func(dir string) error {
 		var e error
-		r, e = command(ctx, dir, "", append(dockerArgs(dir, c.TestImage, true), c.Test...)...)
+		r, e = containerRun(ctx, dir, c.TestImage, true, false, "", c.Test...)
 		return e
 	})
 	return

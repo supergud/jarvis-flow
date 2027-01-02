@@ -66,7 +66,7 @@ func TestGitHubSandboxHandoff(t *testing.T) {
 					script = "grep -qx codex src/handoff.txt; echo claude >> src/handoff.txt"
 				}
 				script = "test ! -e .git; test ! -e /var/run/docker.sock; test -z \"$DISCORD_TOKEN$CODEX_API_KEY$ANTHROPIC_API_KEY$GITHUB_APP_PRIVATE_KEY_FILE\"; " + script
-				r, e := command(ctx, dir, "", append(dockerArgs(dir, c.AgentImage, true), "sh", "-ec", script)...)
+				r, e := containerRun(ctx, dir, c.AgentImage, true, true, "", "sh", "-ec", script)
 				if e != nil {
 					return e
 				}

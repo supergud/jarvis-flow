@@ -27,7 +27,10 @@ class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
-        return $panel->default()->id('admin')->path('admin')->login()
+        return $panel->default()->id('admin')->path('admin')->login()->profile()
+            ->multiFactorAuthentication([
+                \Filament\Auth\MultiFactor\App\AppAuthentication::make()->brandName('JARVIS Flow')->recoverable(),
+            ], isRequired: (bool) config('jarvis.require_mfa'))
             ->brandName('JARVIS Flow')
             ->colors(['primary' => Color::Teal])
             ->pages([Overview::class, Projects::class, McpProjects::class, AccessCenter::class, Isolation::class, Memory::class, Activity::class])

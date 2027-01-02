@@ -26,6 +26,9 @@ func binary(name string) string {
 var silent = &d.MessageAllowedMentions{Parse: []d.AllowedMentionType{}}
 
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "broker" || os.Args[1] == "worker") {
+		log.Fatal(serveSocket(os.Args[1] == "worker"))
+	}
 	if len(os.Args) == 3 && os.Args[1] == "admin" {
 		result, err := adminCommand(os.Args[2], os.Stdin)
 		if err != nil {
@@ -76,6 +79,12 @@ func main() {
 	}
 	defer store.db.Close()
 	programs := []string{binary("git"), binary("docker")}
+	if os.Getenv("JARVIS_WORKER_SOCKET") != "" {
+		if settings.legacy {
+			log.Fatal("Worker 不接受本機信任模式")
+		}
+		programs = []string{binary("git")}
+	}
 	if settings.legacy {
 		log.Print("v0.1 本機信任模式，無容器與路徑限制，僅限受信任角色")
 		programs = []string{binary("git"), binary("codex"), binary("claude"), settings.Test[0]}
@@ -274,6 +283,9 @@ func main() {
 			}
 		}
 		report, err := pipeline(ctx, c, ch.ID, goal, first, editor, post)
+		if warning := store.warning("CODEX_API_KEY", "ANTHROPIC_API_KEY"); warning != "" {
+			post(warning)
+		}
 		if err != nil {
 			log.Print(err)
 			store.audit(user, ch.ID, "aborted")

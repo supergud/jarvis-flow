@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -80,6 +81,13 @@ func adminCommand(file string, input io.Reader) (adminResult, error) {
 	for _, p := range cfg.Projects {
 		out.Scopes["guild/"+p.Guild] = "伺服器 " + p.Guild
 		out.Scopes[projectKey(p.Guild, p.Channel, p.Repo, p.RepositoryID)] = p.Name + " · " + p.Channel
+	}
+	commit := req.Command == "save-projects"
+	if commit {
+		if cfg.legacy {
+			return out, fmt.Errorf("請先遷移本機信任設定")
+		}
+		req.Command = "validate"
 	}
 	if req.Command == "config" || req.Command == "validate" {
 		out.GitHub, e = readGitHub(cfg.State)
@@ -157,6 +165,16 @@ func adminCommand(file string, input io.Reader) (adminResult, error) {
 		}
 		out.Owner = cfg.Owner
 		out.Projects = cfg.Projects
+		if commit {
+			for _, pr := range checked.Projects {
+				if !allowedImage(pr.AgentImage, false) || !allowedImage(pr.TestImage, true) {
+					return out, invalidJob
+				}
+			}
+			if e = saveDirectory(filepath.Dir(file), file, cfg); e != nil {
+				return out, e
+			}
+		}
 		return out, nil
 	}
 	store, e := openStore(cfg.State)

@@ -72,7 +72,11 @@
                         </label>
                     @endforeach
                 </div>
-                <p>例如每月 1000 美分、每次預留 25 美分，最多 40 次。啟用時三項均須大於零。每次啟動前扣額，失敗不退。額度跨專案共用，非供應商帳單或實際費用上限。</p>
+                @if($selected === 'JARVIS_COPY_KEY')
+                    <p>本月文案用量（自 v0.11 起） · 輸入 {{ $row['InputTokens'] }} / 輸出 {{ $row['OutputTokens'] }} tokens · 標準估算 US$ {{ number_format($row['NanoUSD']/1000000000, 6) }} · 未計價 {{ $row['Unpriced'] }} 筆</p>
+                    <p>只估算 GPT-4.1 mini 一般費率，未扣抵贈額。明確拒絕的文案請求退回預扣，逾時保留。</p>
+                @endif
+                <p>例如每月 1000 美分、每次預留 25 美分，最多 40 次。啟用時三項均須大於零。每次啟動前扣額，CLI 啟動後失敗不退。額度跨專案共用，非供應商帳單或實際費用上限。</p>
             @else
                 <fieldset>
                     <legend style="font-weight:600;margin-bottom:0.5rem">可核准發布及還原的 Discord 身分組</legend>
@@ -86,6 +90,9 @@
             @endif
             <div style="display:flex;gap:1rem;flex-wrap:wrap">
                 <x-filament::button type="submit" x-bind:disabled="busy">儲存設定</x-filament::button>
+                @if($ai && $row['Stored'])
+                    <x-filament::button color="gray" type="button" wire:click="probe">測試已儲存的 API 連線</x-filament::button>
+                @endif
                 @if($row['Stored'])
                     <x-filament::button color="danger" type="button" wire:click="save('', true)" wire:confirm="確定移除已儲存的憑證並停用？供應商端仍須另行撤銷。">移除憑證並停用</x-filament::button>
                 @endif

@@ -1,4 +1,6 @@
-# JARVIS Flow v0.10 管理後台
+# JARVIS Flow v0.11 管理後台
+
+**v0.11** [三帳號部署、驗證器與用量說明](../deploy/README.md)。新版文案 API 明確拒絕時自動退回預扣。
 
 ## v0.10 AI 與網站授權管理中心
 

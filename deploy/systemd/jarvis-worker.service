@@ -1,0 +1,25 @@
+[Unit]
+Description=JARVIS worker service
+Requires=jarvis-worker.socket
+Wants=user@WORKER_UID.service
+After=user@WORKER_UID.service
+
+[Service]
+User=jarvis-worker
+Group=jarvis-worker
+WorkingDirectory=/var/lib/jarvis-worker
+ExecStart=/opt/jarvis-flow/bin/jarvis-flow worker
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=true
+ProtectSystem=strict
+InaccessiblePaths=/home /root -/run/user/BOT_UID
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+LimitCORE=0
+Environment=DOCKER_HOST=unix:///run/user/WORKER_UID/docker.sock
+Environment=TMPDIR=/var/lib/jarvis-worker/jobs
+ReadWritePaths=/var/lib/jarvis-worker/jobs
+InaccessiblePaths=/var/lib/jarvis /etc/jarvis-mcp /etc/jarvis /var/lib/jarvis-web
+RestrictAddressFamilies=AF_UNIX

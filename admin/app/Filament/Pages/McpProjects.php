@@ -62,7 +62,7 @@ class McpProjects extends Page
 
     private function change(string $command): void
     {
-        $lock = fopen(config('jarvis.config').'.lock', 'c');
+        $lock = fopen(config('jarvis.socket') ? storage_path('framework/bridge.lock') : config('jarvis.config').'.lock', 'c');
         try {
             if (! flock($lock, LOCK_EX)) {
                 throw ValidationException::withMessages(['bridge' => '設定檔鎖定失敗']);

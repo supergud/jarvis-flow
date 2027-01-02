@@ -43,6 +43,14 @@ class AccessCenter extends Page
         $this->reload();
     }
 
+    public function probe(): void
+    {
+        abort_unless(static::canAccess() && isset(self::AI[$this->selected]), 403);
+        $this->resetValidation();
+        app(Jarvis::class)->call('control-probe', ['Control'=>['Name'=>$this->selected]]);
+        Notification::make()->success()->title('已儲存的金鑰可查詢模型，未測試生成或餘額')->send();
+    }
+
     public function reload(): void
     {
         abort_unless(static::canAccess(), 403);
@@ -86,7 +94,7 @@ class AccessCenter extends Page
             'roles.*' => 'string|distinct|regex:/^[0-9]{15,22}$/',
         ]);
         $current = $this->controls[$this->selected];
-        $lock = fopen(config('jarvis.config').'.lock', 'c');
+        $lock = fopen(config('jarvis.socket') ? storage_path('framework/bridge.lock') : config('jarvis.config').'.lock', 'c');
         try {
             abort_unless($lock && flock($lock, LOCK_EX), 503);
             $result = app(Jarvis::class)->call('control-save', ['Control' => [

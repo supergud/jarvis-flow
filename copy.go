@@ -117,7 +117,8 @@ var intro = regexp.MustCompile(`^<p>([^<>]+)</p>`)
 var copyField = regexp.MustCompile("短描述|短說明|簡介|短敘述")
 
 func (st *Store) generate(ctx context.Context, name, old, goal string) (string, error) {
-	key, model, e := st.ai(copyKey, true)
+	var ticket reservation
+	key, model, e := st.authorizeAI(copyKey, true, &ticket)
 	if e != nil {
 		return "", e
 	}
@@ -137,13 +138,25 @@ func (st *Store) generate(ctx context.Context, name, old, goal string) (string, 
 		return "", fail
 	}
 	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return "", st.rejected(ticket, res)
+	}
 	var ans struct {
+		Usage   *tokenUsage
 		Choices []struct {
 			Message struct{ Content string }
 			Finish  string `json:"finish_reason"`
 		}
 	}
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&ans) != nil || len(ans.Choices) != 1 || ans.Choices[0].Finish != "stop" {
+	if json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&ans) != nil {
+		return "", fail
+	}
+	if ans.Usage != nil {
+		if e = st.recordUsage(ticket, model, *ans.Usage); e != nil {
+			return "", errors.New("用量紀錄失敗，請核對帳單")
+		}
+	}
+	if len(ans.Choices) != 1 || ans.Choices[0].Finish != "stop" {
 		return "", fail
 	}
 	return strings.TrimSpace(ans.Choices[0].Message.Content), nil

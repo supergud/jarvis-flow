@@ -209,7 +209,7 @@ func previewTask(ctx context.Context, interaction *d.Interaction, binding sitePr
 		reply("預覽傳送失敗，未修改網站。")
 		return
 	}
-	reply("請在 <#" + thread.ID + "> 檢查原文與新版。")
+	reply("請在 <#" + thread.ID + "> 檢查原文與新版。" + st.warning(copyKey))
 }
 
 func handleReview(ctx context.Context, s *d.Session, i *d.InteractionCreate, cfg Settings, st *Store) {
